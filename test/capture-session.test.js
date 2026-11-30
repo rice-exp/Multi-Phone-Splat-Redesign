@@ -10,36 +10,37 @@ import {TEST_CONFIG} from '../test-support/rig-config.mjs';
 
 const jpeg = Buffer.from([255,216,255,224,0,2,255,217]);
 const remote = '/storage/emulated/0/Android/data/com.explab.camera/files/CameraScope/transfer/';
-async function rigFixture(t, {drop=false, failSync=false, missingCli=false}={}) {
+async function rigFixture(t, {drop=false, failSync=false, missingCli=false, phones=TEST_CONFIG.phones, offline=[]}={}) {
   const dir = await mkdtemp(path.join(os.tmpdir(),'capture-job-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
-  const config = {...TEST_CONFIG,outputRoot:dir};
-  const phones = config.phones;
+  const config = {...TEST_CONFIG,phones,outputRoot:dir};
   const settings = new Map(phones.map((p,i)=>[p.ip,{isCapturing:i===0,streamEnabled:i===0,isH264Recording:false}]));
   const configStore = {read:async()=>config};
   const calls = [], transfers = [];
   const review = new FrameReview({configStore,env:{}});
-  const rig = {configStore, sync:new Map(), inventory:()=>phones, readPhone:async phone=>({...phone,responding:true,state:{...settings.get(phone.ip)}}),
+  const rig = {configStore, sync:new Map(), inventory:()=>phones, readPhone:async phone=>offline.includes(phone.id)
+    ? {...phone,responding:false,state:null,error:{message:'No reply'}} : {...phone,responding:true,state:{...settings.get(phone.ip)}},
     command:async(ip,request)=>Object.assign(settings.get(ip),{isCapturing:request.capture,streamEnabled:request.streamEnabled}),
     run:async (_,args)=>{
       calls.push(args);
       const [,action,...rest] = args;
-      const results = phones.map(p=>({host:p.ip,ok:true}));
+      const results = phones.filter(p=>rest.includes(p.ip)).map(p=>({host:p.ip,ok:true}));
       if (rest.includes('--help')) return {stdout:'usage'};
       if (action==='--host') {
         const current = settings.get(rest[0]);
         if (rest.includes('stop')) current.isCapturing = false;
         if (rest.includes('set')) Object.assign(current,{isCapturing:rest.includes('--capture'),streamEnabled:rest.includes('--stream')});
-        return {stdout:'ok'};
+        return {stdout:JSON.stringify({ok:true,state:current})};
       }
       if (action==='sync-many') return {stdout:JSON.stringify({results:failSync?[]:results})};
       if (action==='phase-align') return {stdout:JSON.stringify({targetLeaderTimestampNs:123456789,results})};
       assert.equal(action,'capture-sequence');
       assert.equal(rest[rest.indexOf('--target-leader-ns')+1],'123456789');
-      for (const row of results) row.frames = [1,0].map(i=>({sequenceIndex:i,
+      const frameCount = Number(rest[rest.indexOf('--frame-count') + 1]);
+      for (const row of results) row.frames = Array.from({length:frameCount},(_,i)=>frameCount-1-i).map(i=>({sequenceIndex:i,
         event:drop && row===results[1] && i===1?'sequenceFrameDropped':'sequenceFrameSaved',
         file:remote + row.host + '-' + i + '.jpg',actualLeaderNs:123456789+i*33333333}));
-      return {stdout:JSON.stringify({frameCount:2, intervalNs:33333333, intervalSource:'sensor',results})};
+      return {stdout:JSON.stringify({frameCount, intervalNs:33333333, intervalSource:'sensor',results})};
     }};
   let failTransfer = drop;
   const receiver = ()=>({start:async()=>{},close:async()=>{},transfer:async(ip,file,destination)=>{
@@ -69,6 +70,55 @@ test('Capture records the selected sequence, restores previews and feeds saved p
   assert.equal(saved.totals.recordedTransfers,4);
   const image = await review.image(job.session,1,'cam-2');
   assert.deepEqual(await image.handle.readFile(),jpeg); await image.handle.close();
+});
+test('all connected triggers one shared take on every responding phone and skips an offline inventory entry',async t=>{
+  const phones = Array.from({length:4},(_,i)=>({id:'cam-'+(i+1),name:'Phone '+(i+1),ip:'192.168.50.'+(101+i),enabled:i===0}));
+  const offline = ['cam-2'];
+  const {service,calls,review} = await rigFixture(t,{phones,offline});
+  const job = await service.start({target:'connected',name:'Mixed rig',frameCount:1});
+  // A previously offline phone coming back must not join an in-flight take.
+  offline.pop();
+  await service.finished;
+  assert.equal(job.phase,'saved',job.message);
+  assert.deepEqual(job.phones.map(p=>[p.id,p.saved]),[['cam-1',1],['cam-3',1],['cam-4',1]]);
+  assert.deepEqual(job.skippedPhones.map(p=>p.id),['cam-2']);
+  const commands = calls.filter(args=>args.includes('--frame-count'));
+  assert.equal(commands.length,1);
+  assert.deepEqual(commands[0].slice(3,6),[phones[0].ip,phones[2].ip,phones[3].ip]);
+  assert.ok(calls.every(args=>!args.includes(phones[1].ip)));
+  assert.equal((await review.session(job.session)).totals.recordedTransfers,3);
+});
+test('all-offline and ambiguous targets send no capture commands and release the rig lock',async t=>{
+  const {service,calls} = await rigFixture(t,{offline:['cam-1','cam-2']});
+  const take = {target:'connected',name:'Test',frameCount:1};
+  await assert.rejects(service.start(take),{code:'NO_CONNECTED_PHONES'});
+  await assert.rejects(service.start({...take,ids:['cam-1']}),{code:'INVALID_SELECTION'});
+  assert.deepEqual(calls,[]);assert.equal(service.job,null);assert.equal(service.rig.busy,null);
+});
+test('a second trigger during connection checks cannot start a duplicate take',async t=>{
+  const {service,calls} = await rigFixture(t);
+  let resume;
+  const gate = new Promise(resolve=>{resume=resolve;});
+  const readPhone = service.rig.readPhone;
+  service.rig.readPhone = async phone=>{await gate;return readPhone(phone);};
+  const take = {target:'connected',name:'Test',frameCount:1};
+  const first = service.start(take);
+  await assert.rejects(service.start(take),{code:'RIG_BUSY'});
+  resume();await first;await service.finished;
+  assert.equal(calls.filter(args=>args.includes('--frame-count')).length,1);
+});
+test('a phone rejecting preparation prevents the trigger and names the affected phone',async t=>{
+  const {service,calls} = await rigFixture(t);
+  const run = service.rig.run;
+  service.rig.run = async (exe,args,...rest)=>{
+    if (args.includes('--capture') && args.includes(TEST_CONFIG.phones[1].ip)) {
+      return {stdout:'{"ok":false,"error":"Camera in use"}'};
+    }
+    return run(exe,args,...rest);
+  };
+  const job = await service.start({target:'connected',name:'Test',frameCount:1});await service.finished;
+  assert.equal(job.phase,'failed');assert.match(job.message,/Rear: Camera in use/);
+  assert.ok(!calls.some(args=>args.includes('--frame-count')));
 });
 test('transfer retry saves only missing phone images and preserves a real capture drop',async t=>{
   const {service,review,calls,transfers,start} = await rigFixture(t,{drop:true});

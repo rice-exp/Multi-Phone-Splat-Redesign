@@ -31,8 +31,8 @@ Capture and participant endpoints
 
 | Endpoint | Contract |
 | --- | --- |
-| `GET /api/rig/capture` | Read configured cameras, setup, storage and current job without querying the phones. |
-| `POST /api/rig/capture` | Accept selected camera IDs, name and frame count. Start one server-owned capture job. |
+| `GET /api/rig/capture` | Read configured cameras, observed connection status, setup, storage and current job. Idle polls share the Prepare rig status cache. During a take this endpoint uses the existing observations. |
+| `POST /api/rig/capture` | Start one job with a name, frame count, and either `target: "connected"` or an explicit `ids` array. Connected mode probes the configured inventory under the rig lock and fixes the roster before preparation. |
 | `POST /api/rig/capture-retry` | Retry pending transfers for the current session without capturing again. |
 | `POST /api/participant/state` | Returns 405. Operator browsers cannot publish participant cues. |
 | `GET /api/participant/events` | SSE sends the current job phase immediately on connection and when it changes, with a fresh snapshot every two seconds. |

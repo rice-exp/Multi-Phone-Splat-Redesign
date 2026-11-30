@@ -10,7 +10,7 @@ For lab setup, supported commands, and the required hardware checks, read [Prepa
 
 1. Install Node.js 20 or newer from [nodejs.org](https://nodejs.org/). Restart your terminal after installation.
 2. In GitHub Desktop, choose **File → Clone repository → URL**, paste this repository’s URL, and choose a folder.
-3. Select the `calibration` branch for the Capture, Color calibration and Frame review workflows.
+3. Select the branch containing the version you want to run.
 4. Choose **Repository → Open in Terminal** in GitHub Desktop.
 5. Run:
 
@@ -31,8 +31,8 @@ Use **Dark mode** in the upper right to change the interface theme. The app star
 ## Record a session
 
 1. Configure the CameraScope desktop CLI and Python on the laptop using the [CLI setup instructions](docs/PREPARE-RIG.md#saved-configuration-and-clock-cli). The `.camerascope` directory in this project holds the rig configuration. `CAMERASCOPE_ROOT` must point to the CameraScope installation containing `scripts/camerascope_cli.py`.
-2. In **Capture**, name the session, choose the cameras and enter the number of frames per camera (1–300). Open **Participant display** on the participant’s screen.
-3. Select **Record and save**. The server refreshes clock synchronization, aligns the selected phones and schedules a JPEG sequence. The participant display follows the take. You can leave the tab while the server runs.
+2. In **Capture**, enter a session name and the number of frames per camera (1–300). For a first test, enter **1**. Leave **All connected phones** selected to include every configured phone that replies to CameraScope, including phones with previews off. Use **Choose phones** for a subset. Open **Participant display** on the participant’s screen.
+3. Select **Record and save** once. In all-connected mode the server checks each phone again and fixes the list for this take. The results list names the participating phones and any that did not reply. The server synchronizes clocks and schedules the JPEG sequence with one shared target time. The participant display follows the take.
 4. CameraScope transfers the saved JPEGs over Wi-Fi to the computer IP from Prepare rig, using TCP port 8080 by default (`wirelessTransferPort` in the local rig configuration). The operator sees counts for images saved on the phones and images received on the laptop. For a partial transfer, choose **Retry missing transfers** while that take is current.
 5. Select **Open in Frame review**. Each session has its own `frames/SESSION` folder with the CameraScope report, manifest and JPEGs grouped by sequence index for later reconstruction.
 

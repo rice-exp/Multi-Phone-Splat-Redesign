@@ -9,29 +9,37 @@ $('workspace-content').innerHTML = `
     <a href="/participant.html" target="participant-display" class="button secondary">${icon('monitor',16)} Participant display</a></div>
     <form id="take-form"><div class="cal-fields"><label>Session name<input id="take-name" maxlength="64" value="Take" required></label>
     <label>Frames per camera<input id="take-count" type="number" min="1" max="300" step="1" required></label></div>
-    <fieldset id="take-cameras"><legend>Cameras to record</legend><div id="take-list">Loading cameras…</div></fieldset>
+    <fieldset id="take-cameras"><legend>Cameras to record</legend>
+    <label>Capture from <select id="take-target"><option value="connected" selected>All connected phones</option>
+    <option value="selected">Choose phones</option></select></label>
+    <p id="take-connections" class="rig-caption"></p><div id="take-list">Loading cameras…</div></fieldset>
     <p id="take-setup" class="rig-caption"></p><p id="take-error" role="alert"></p>
     <button id="take-start" class="button primary" disabled>${icon('camera',17)} Record and save</button></form>
     <p class="rig-caption">Session folder · <span id="take-folder"></span></p>
   </section>
   <section class="work-section" id="take-job" hidden><div class="section-heading"><h2 id="take-title"></h2></div>
     <p id="take-status" role="status"></p><p id="take-totals" class="rig-caption"></p>
-    <p id="take-message"></p><p id="take-warnings"></p>
+    <ul id="take-results"></ul><p id="take-skipped"></p><p id="take-message"></p><p id="take-warnings"></p>
     <div class="take-actions"><a id="take-review" class="button secondary" hidden>Open in Frame review</a>
     <button type="button" id="take-retry" class="button secondary" hidden>Retry missing transfers</button></div>
   </section>`;
 centerWorkflow();
 const phaseLabels = {preparing:'Preparing cameras and synchronizing clocks', recording:'Recording the synchronized sequence',
   transferring:'Saving images to this computer', saved:'Session saved', partial:'Session saved with missing images', failed:'Capture could not finish'};
-let status, submitting = false, loading = false, previousList, selected = {};
+let status, submitting = false, loading = false, inventory, previousList, selected = {}, submission = 0;
+const allConnected = () => $('take-target').value === 'connected';
 try { selected = JSON.parse(localStorage.getItem('rig-selection-v1') || '{}') || {}; } catch {}
 function render() {
   const job = status?.job;
   const locked = submitting || !status || Boolean(status.busy);
-  $('take-cameras').disabled = submitting || !!status?.busy || previousList === undefined;
+  $('take-cameras').disabled = submitting || !!status?.busy || !inventory;
   $('take-name').disabled = locked;
   $('take-count').disabled = locked;
-  $('take-start').disabled = locked || previousList === undefined || !!status?.setup || !Object.values(selected).some(Boolean);
+  const connectedCount = inventory?.filter(phone => phone.responding === true).length || 0;
+  const unknownCount = inventory?.filter(phone => typeof phone.responding !== 'boolean').length || 0;
+  $('take-connections').textContent = inventory ? `${connectedCount} of ${inventory.length} phones connected${unknownCount ? ' · ' + unknownCount + ' status unknown' : ''}` : '';
+  const hasTargets = allConnected() ? connectedCount > 0 : inventory?.some(phone => selected[phone.id]);
+  $('take-start').disabled = locked || !!status?.setup || !hasTargets;
   $('take-setup').textContent = status?.setup || (status?.busy && !job ? 'Wait for the current rig operation to finish.' : '');
   $('take-job').hidden = !job;
   if (!job) return;
@@ -39,6 +47,16 @@ function render() {
   $('take-status').textContent = phaseLabels[job.phase];
   $('take-totals').textContent = job.reviewable ? `${job.savedOnPhone} of ${job.expected} images reported saved on phones · ${job.transferred} on this computer` : `${job.frameCount} frames requested per camera`;
   $('take-message').textContent = job.message || '';
+  $('take-results').innerHTML = (job.phones || []).map(phone => {
+    let line = phone.name;
+    if (Number.isInteger(phone.saved)) {
+      line += ` · ${phone.saved}/${job.frameCount} saved on phone`;
+      if (phone.dropped) line += ` · ${phone.dropped} dropped`;
+      if (phone.error) line += ' · ' + phone.error;
+    }
+    return '<li>' + esc(line) + '</li>';
+  }).join('');
+  $('take-skipped').textContent = job.skippedPhones?.length ? 'Skipped (no reply at start): ' + job.skippedPhones.map(p => p.name).join(', ') : '';
   $('take-warnings').textContent = job.warnings.join(' ');
   $('take-review').hidden = !job.reviewable;
   $('take-review').href = '/frames?' + new URLSearchParams({session:job.session});
@@ -55,10 +73,16 @@ async function readCaptureApi(path) {
 }
 function showCameras(phones) {
   if(!Array.isArray(phones))throw Error('The rig did not return a camera list.');
-  const list = JSON.stringify(phones);
+  inventory = phones;
+  const list = JSON.stringify([allConnected(), phones]);
   if (previousList !== list) {
     selected = selectionFor(phones, selected);
-    $('take-list').innerHTML = phones.map(p => `<label><input type="checkbox" value="${esc(p.id)}" ${selected[p.id]?'checked':''}> ${esc(p.name)} <small>${esc(p.ip)}</small></label>`).join('') ||
+    $('take-list').innerHTML = phones.map(p => {
+      const connection = p.responding === true ? 'Connected' : p.responding === false ? 'No reply' : 'Status unknown';
+      const details = `${esc(p.name)} <small>${esc(p.ip)} · ${connection}</small>`;
+      if (allConnected()) return `<span>${details}</span>`;
+      return `<label><input type="checkbox" value="${esc(p.id)}" ${selected[p.id]?'checked':''}> ${details}</label>`;
+    }).join('') ||
       '<a href="/">Add cameras in Prepare rig</a>';
     previousList = list;
   }
@@ -66,18 +90,22 @@ function showCameras(phones) {
 async function refresh() {
   if (loading || submitting) return;
   loading = true;
+  const version = submission;
   try {
-    const [inventory,capture] = await Promise.allSettled([
-      readCaptureApi('config').then(({config})=>showCameras(config?.phones)), readCaptureApi('capture')
+    const [configRequest,capture] = await Promise.allSettled([
+      readCaptureApi('config').then(value => {
+        // The inventory can render while the first wireless check is pending.
+        if (!inventory && version === submission && !submitting) {
+          showCameras(value.config.phones);
+          render();
+        }
+        return value;
+      }), readCaptureApi('capture')
     ]);
-    if (submitting) return;
-    if(inventory.status==='rejected'){
-      if(capture.status==='fulfilled')showCameras(capture.value.phones);
-      else {
-        previousList=undefined;
-        $('take-list').textContent='Camera list unavailable. '+inventory.reason.message;
-      }
-    }
+    if (submitting || version !== submission) return;
+    if(capture.status==='fulfilled')showCameras(capture.value.phones);
+    else if(configRequest.status==='fulfilled')showCameras(configRequest.value.config.phones);
+    else clearInventory(configRequest.reason.message);
     if(capture.status==='rejected')throw capture.reason;
     const next=capture.value;
     if (!$('take-count').dataset.initialized) {
@@ -90,6 +118,12 @@ async function refresh() {
   } catch (error) { status = null; $('take-error').textContent = 'Capture status unavailable. ' + error.message; }
   finally { loading = false; render(); }
 }
+function clearInventory(message) {
+  inventory = undefined;
+  previousList = undefined;
+  $('take-list').textContent = 'Camera list unavailable. ' + message;
+}
+$('take-target').onchange = () => { if(inventory)showCameras(inventory); render(); };
 $('take-list').onchange = event => {
   selected[event.target.value] = event.target.checked;
   try { localStorage.setItem('rig-selection-v1', JSON.stringify(selected)); } catch {}
@@ -97,7 +131,7 @@ $('take-list').onchange = event => {
 };
 async function submit(url, value) {
   if (submitting || !status || status.busy) return;
-  submitting = true; render(); $('take-error').textContent = '';
+  submission++; submitting = true; render(); $('take-error').textContent = '';
   try {
     const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Rig-Request':'1'},body:JSON.stringify(value)});
     const job = await response.json();
@@ -108,7 +142,9 @@ async function submit(url, value) {
 }
 $('take-form').onsubmit = event => {
   event.preventDefault();
-  submit('/api/rig/capture',{ids:Object.keys(selected).filter(id=>selected[id]),name:$('take-name').value,frameCount:$('take-count').valueAsNumber});
+  if ($('take-start').disabled) return;
+  const targets = allConnected() ? {target:'connected'} : {ids:inventory.filter(p=>selected[p.id]).map(p=>p.id)};
+  return submit('/api/rig/capture',{...targets,name:$('take-name').value,frameCount:$('take-count').valueAsNumber});
 };
 $('take-retry').onclick = () => submit('/api/rig/capture-retry',{session:status.job.session});
 await refresh();
