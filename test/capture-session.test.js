@@ -10,7 +10,9 @@ import {TEST_CONFIG} from '../test-support/rig-config.mjs';
 
 const jpeg = Buffer.from([255,216,255,224,0,2,255,217]);
 const remote = '/storage/emulated/0/Android/data/com.explab.camera/files/CameraScope/transfer/';
-async function rigFixture(t, {drop=false, failSync=false, missingCli=false, phones=TEST_CONFIG.phones, offline=[]}={}) {
+const rigRemote = '/storage/emulated/0/Android/data/com.explab.camera.rig/files/CameraScope/transfer/';
+const legacyFramePath = (ip, index) => remote + ip + '-' + index + '.jpg';
+async function rigFixture(t, {drop=false, failSync=false, missingCli=false, phones=TEST_CONFIG.phones, offline=[], framePath=legacyFramePath}={}) {
   const dir = await mkdtemp(path.join(os.tmpdir(),'capture-job-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const config = {...TEST_CONFIG,phones,outputRoot:dir};
@@ -39,7 +41,7 @@ async function rigFixture(t, {drop=false, failSync=false, missingCli=false, phon
       const frameCount = Number(rest[rest.indexOf('--frame-count') + 1]);
       for (const row of results) row.frames = Array.from({length:frameCount},(_,i)=>frameCount-1-i).map(i=>({sequenceIndex:i,
         event:drop && row===results[1] && i===1?'sequenceFrameDropped':'sequenceFrameSaved',
-        file:remote + row.host + '-' + i + '.jpg',actualLeaderNs:123456789+i*33333333}));
+        file:framePath(row.host,i),actualLeaderNs:123456789+i*33333333}));
       return {stdout:JSON.stringify({frameCount, intervalNs:33333333, intervalSource:'sensor',results})};
     }};
   let failTransfer = drop;
@@ -87,6 +89,30 @@ test('all connected triggers one shared take on every responding phone and skips
   assert.deepEqual(commands[0].slice(3,6),[phones[0].ip,phones[2].ip,phones[3].ip]);
   assert.ok(calls.every(args=>!args.includes(phones[1].ip)));
   assert.equal((await review.session(job.session)).totals.recordedTransfers,3);
+});
+test('a mixed CameraScope take transfers each app’s reported JPEG path and reviews both cameras',async t=>{
+  const [legacy,newer]=TEST_CONFIG.phones;
+  const framePath=(ip,i)=>(ip===legacy.ip?remote:rigRemote)+`take-${i}.jpg`;
+  const {service,review,transfers}=await rigFixture(t,{framePath});
+  const job=await service.start({target:'connected',name:'Mixed builds',frameCount:2});
+  await service.finished;
+  assert.equal(job.phase,'saved',job.message);
+  assert.equal(job.transferred,4);
+  assert.deepEqual(transfers,[framePath(legacy.ip,0),framePath(newer.ip,0),framePath(legacy.ip,1),framePath(newer.ip,1)]);
+  for(const phone of [legacy,newer]){
+    const image=await review.image(job.session,1,phone.id);
+    try {assert.deepEqual(await image.handle.readFile(),jpeg);} finally {await image.handle.close();}
+  }
+});
+test('only JPEGs directly inside the two CameraScope transfer directories are requested',async t=>{
+  const base=rigRemote.replace('/storage/emulated/0','/sdcard');
+  const paths=[base+'valid.jpeg',base.replace('.rig/','.other/')+'frame.jpg',base+'../frame.jpg',base+'frame.dng',null];
+  const {service,transfers}=await rigFixture(t,{framePath:(_,i)=>paths[i]});
+  const job=await service.start({ids:[TEST_CONFIG.phones[0].id],name:'Paths',frameCount:paths.length});
+  await service.finished;
+  assert.deepEqual(transfers,[paths[0]]);
+  assert.equal(job.phase,'partial');
+  assert.equal(job.retryable,false);
 });
 test('a custom save folder keeps reports, JPEGs and retries together and stays in Frame review after restart',async t=>{
   const {service,review,start}=await rigFixture(t,{drop:true});
