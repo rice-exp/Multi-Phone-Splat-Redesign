@@ -10,9 +10,10 @@ test('Capture lists configured cameras independently of recording availability a
   globalThis.matchMedia=()=>({matches:false});
   globalThis.localStorage={getItem:()=>'{"left":false,"right":true}',setItem:()=>{}};
   element('take-target').value='connected';
+  element('take-folder').value='';
   const phones=[{id:'left',name:'Left',ip:'10.0.0.1',responding:true},{id:'right',name:'Right',ip:'10.0.0.2',responding:false}];
   const posts=[];
-  let configOk=true,captureStatus=405,refresh,setup=null;
+  let configOk=true,captureStatus=405,refresh,setup=null,supportsSaveFolder=true;
   t.mock.method(globalThis,'setInterval',fn=>{refresh=fn;});
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     if(options.method==='POST'){
@@ -21,7 +22,7 @@ test('Capture lists configured cameras independently of recording availability a
     }
     if(url==='/api/rig/config')return Response.json(configOk?{config:{phones}}:{error:'Rig unavailable'},{status:configOk?200:503});
     assert.equal(url,'/api/rig/capture');
-    return Response.json(captureStatus===200?{phones,frameCount:90,framesRoot:'frames',setup}:{error:'Method not allowed'},{status:captureStatus});
+    return Response.json(captureStatus===200?{phones,frameCount:90,framesRoot:'frames',setup,supportsSaveFolder}:{error:'Method not allowed'},{status:captureStatus});
   });
   await import('../public/js/capture-app.js');
   assert.match(element('take-list').innerHTML,/Left/);
@@ -47,8 +48,17 @@ test('Capture lists configured cameras independently of recording availability a
   element('take-target').value='selected';element('take-target').onchange();
   assert.doesNotMatch(element('take-list').innerHTML,/value="left" checked/);
   assert.match(element('take-list').innerHTML,/value="right" checked/);
+  element('take-folder').value='/Lab Disk/Walking';
+  await refresh();
+  assert.equal(element('take-folder').value,'/Lab Disk/Walking');
   await element('take-form').onsubmit({preventDefault(){}});
-  assert.deepEqual(posts[1],{ids:['right'],name:'Test',frameCount:1});
+  assert.deepEqual(posts[1],{ids:['right'],name:'Test',frameCount:1,saveFolder:'/Lab Disk/Walking'});
+  supportsSaveFolder=false;
+  await refresh();
+  assert.equal(element('take-folder').disabled,true);
+  await element('take-form').onsubmit({preventDefault(){}});
+  assert.equal(posts.length,2);
+  supportsSaveFolder=true;
   configOk=true;setup='Configure the desktop capture tool';
   await refresh();
   assert.equal(element('take-start').disabled,true);

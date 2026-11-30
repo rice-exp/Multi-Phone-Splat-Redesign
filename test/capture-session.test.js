@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm, readFile, writeFile, readdir} from 'node:fs/promises';
+import {mkdtemp, rm, readFile, writeFile, readdir, realpath} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {CaptureSession} from '../lib/capture-session.mjs';
@@ -15,7 +15,7 @@ async function rigFixture(t, {drop=false, failSync=false, missingCli=false, phon
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const config = {...TEST_CONFIG,phones,outputRoot:dir};
   const settings = new Map(phones.map((p,i)=>[p.ip,{isCapturing:i===0,streamEnabled:i===0,isH264Recording:false}]));
-  const configStore = {read:async()=>config};
+  const configStore = {file:path.join(dir,'.camerascope','rig-config.json'),read:async()=>config};
   const calls = [], transfers = [];
   const review = new FrameReview({configStore,env:{}});
   const rig = {configStore, sync:new Map(), inventory:()=>phones, readPhone:async phone=>offline.includes(phone.id)
@@ -87,6 +87,38 @@ test('all connected triggers one shared take on every responding phone and skips
   assert.deepEqual(commands[0].slice(3,6),[phones[0].ip,phones[2].ip,phones[3].ip]);
   assert.ok(calls.every(args=>!args.includes(phones[1].ip)));
   assert.equal((await review.session(job.session)).totals.recordedTransfers,3);
+});
+test('a custom save folder keeps reports, JPEGs and retries together and stays in Frame review after restart',async t=>{
+  const {service,review,start}=await rigFixture(t,{drop:true});
+  const customRoot=await mkdtemp(path.join(os.tmpdir(),'capture destination '));
+  t.after(()=>rm(customRoot,{recursive:true,force:true}));
+  const parent=path.join(customRoot,'Session A');
+  const take=await service.start({target:'connected',name:'External take',frameCount:2,saveFolder:parent});
+  await service.finished;
+  assert.equal(take.phase,'partial');
+  assert.equal(take.directory,path.join(await realpath(parent),take.session));
+  assert.equal(JSON.parse(await readFile(path.join(take.directory,'frame-manifest.json'))).session,take.session);
+  await readFile(path.join(take.directory,'timing.json'));
+  service.retry(take.session);await service.finished;
+  const standard=await start();await service.finished;
+  const reopened=new FrameReview({configStore:review.configStore,env:{}});
+  assert.deepEqual(new Set((await reopened.list()).sessions.map(s=>s.id)),new Set([take.session,standard.session]));
+  const image=await reopened.image(take.session,0,'cam-2');
+  try {assert.deepEqual(await image.handle.readFile(),jpeg);} finally {await image.handle.close();}
+  assert.deepEqual(await readdir((await review.roots()).framesRoot),[standard.session]);
+});
+test('invalid or unwritable destination stops the take before recording and releases the rig',async t=>{
+  const {service,review,calls}=await rigFixture(t);
+  const {captureRoot}=await review.roots();
+  const file=path.join(captureRoot,'existing-file');
+  await writeFile(file,'preserve');
+  for(const saveFolder of ['relative/folder',file,{},path.join(file,'child')]){
+    await assert.rejects(service.start({ids:[TEST_CONFIG.phones[0].id],name:'Bad path',frameCount:1,saveFolder}),{code:'CAPTURE_FOLDER'});
+    assert.equal(service.rig.busy,null);
+    assert.equal(service.job,null);
+  }
+  assert.deepEqual(calls,[]);
+  assert.equal(await readFile(file,'utf8'),'preserve');
 });
 test('all-offline and ambiguous targets send no capture commands and release the rig lock',async t=>{
   const {service,calls} = await rigFixture(t,{offline:['cam-1','cam-2']});

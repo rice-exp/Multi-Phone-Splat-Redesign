@@ -8,17 +8,19 @@ $('workspace-content').innerHTML = `
   <section class="work-section"><div class="section-heading"><h2>New session</h2>
     <a href="/participant.html" target="participant-display" class="button secondary">${icon('monitor',16)} Participant display</a></div>
     <form id="take-form"><div class="cal-fields"><label>Session name<input id="take-name" maxlength="64" value="Take" required></label>
-    <label>Frames per camera<input id="take-count" type="number" min="1" max="300" step="1" required></label></div>
+    <label>Frames per camera<input id="take-count" type="number" min="1" max="300" step="1" required></label>
+    <label class="take-destination">Save to folder<input type="text" id="take-folder" spellcheck="false" autocomplete="off" aria-describedby="take-folder-hint" disabled></label></div>
+    <p id="take-folder-hint" class="rig-caption"></p>
     <fieldset id="take-cameras"><legend>Cameras to record</legend>
     <label>Capture from <select id="take-target"><option value="connected" selected>All connected phones</option>
     <option value="selected">Choose phones</option></select></label>
     <p id="take-connections" class="rig-caption"></p><div id="take-list">Loading cameras…</div></fieldset>
     <p id="take-setup" class="rig-caption"></p><p id="take-error" role="alert"></p>
     <button id="take-start" class="button primary" disabled>${icon('camera',17)} Record and save</button></form>
-    <p class="rig-caption">Session folder · <span id="take-folder"></span></p>
   </section>
   <section class="work-section" id="take-job" hidden><div class="section-heading"><h2 id="take-title"></h2></div>
     <p id="take-status" role="status"></p><p id="take-totals" class="rig-caption"></p>
+    <p id="take-location" class="rig-caption"></p>
     <ul id="take-results"></ul><p id="take-skipped"></p><p id="take-message"></p><p id="take-warnings"></p>
     <div class="take-actions"><a id="take-review" class="button secondary" hidden>Open in Frame review</a>
     <button type="button" id="take-retry" class="button secondary" hidden>Retry missing transfers</button></div>
@@ -35,16 +37,19 @@ function render() {
   $('take-cameras').disabled = submitting || !!status?.busy || !inventory;
   $('take-name').disabled = locked;
   $('take-count').disabled = locked;
+  $('take-folder').disabled = locked || !status.supportsSaveFolder;
   const connectedCount = inventory?.filter(phone => phone.responding === true).length || 0;
   const unknownCount = inventory?.filter(phone => typeof phone.responding !== 'boolean').length || 0;
   $('take-connections').textContent = inventory ? `${connectedCount} of ${inventory.length} phones connected${unknownCount ? ' · ' + unknownCount + ' status unknown' : ''}` : '';
   const hasTargets = allConnected() ? connectedCount > 0 : inventory?.some(phone => selected[phone.id]);
-  $('take-start').disabled = locked || !!status?.setup || !hasTargets;
+  const unsupportedFolder = !status?.supportsSaveFolder && Boolean($('take-folder').value.trim());
+  $('take-start').disabled = locked || unsupportedFolder || !!status?.setup || !hasTargets;
   $('take-setup').textContent = status?.setup || (status?.busy && !job ? 'Wait for the current rig operation to finish.' : '');
   $('take-job').hidden = !job;
   if (!job) return;
   $('take-title').textContent = job.name;
   $('take-status').textContent = phaseLabels[job.phase];
+  $('take-location').textContent = job.directory ? 'Take folder · ' + job.directory : '';
   $('take-totals').textContent = job.reviewable ? `${job.savedOnPhone} of ${job.expected} images reported saved on phones · ${job.transferred} on this computer` : `${job.frameCount} frames requested per camera`;
   $('take-message').textContent = job.message || '';
   $('take-results').innerHTML = (job.phones || []).map(phone => {
@@ -112,7 +117,10 @@ async function refresh() {
       $('take-count').value = next.frameCount;
       $('take-count').dataset.initialized = 'true';
     }
-    $('take-folder').textContent = next.framesRoot;
+    $('take-folder').placeholder = next.framesRoot;
+    $('take-folder-hint').textContent = next.supportsSaveFolder
+      ? 'Enter a folder path on the capture computer or leave blank for the default shown. Each take gets its own subfolder.'
+      : 'Restart the web server to enable custom save folders.';
     if (!status) $('take-error').textContent = '';
     status = next;
   } catch (error) { status = null; $('take-error').textContent = 'Capture status unavailable. ' + error.message; }
@@ -144,7 +152,9 @@ $('take-form').onsubmit = event => {
   event.preventDefault();
   if ($('take-start').disabled) return;
   const targets = allConnected() ? {target:'connected'} : {ids:inventory.filter(p=>selected[p.id]).map(p=>p.id)};
-  return submit('/api/rig/capture',{...targets,name:$('take-name').value,frameCount:$('take-count').valueAsNumber});
+  const saveFolder=$('take-folder').value.trim();
+  return submit('/api/rig/capture',{...targets,name:$('take-name').value,frameCount:$('take-count').valueAsNumber,
+    ...(saveFolder ? {saveFolder} : {})});
 };
 $('take-retry').onclick = () => submit('/api/rig/capture-retry',{session:status.job.session});
 await refresh();

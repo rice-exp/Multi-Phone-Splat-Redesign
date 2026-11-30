@@ -32,9 +32,9 @@ Use **Dark mode** in the upper right to change the interface theme. The app star
 
 1. Configure the CameraScope desktop CLI and Python on the laptop using the [CLI setup instructions](docs/PREPARE-RIG.md#saved-configuration-and-clock-cli). The `.camerascope` directory in this project holds the rig configuration. `CAMERASCOPE_ROOT` must point to the CameraScope installation containing `scripts/camerascope_cli.py`.
 2. In **Capture**, enter a session name and the number of frames per camera (1–300). For a first test, enter **1**. Leave **All connected phones** selected to include every configured phone that replies to CameraScope, including phones with previews off. Use **Choose phones** for a subset. Open **Participant display** on the participant’s screen.
-3. Select **Record and save** once. In all-connected mode the server checks each phone again and fixes the list for this take. The results list names the participating phones and any that did not reply. The server synchronizes clocks and schedules the JPEG sequence with one shared target time. The participant display follows the take.
+3. In **Save to folder**, enter a full folder path on the capture computer, or leave it blank for the displayed default. Select **Record and save**. The server creates a unique take subfolder, checks the participating phones and schedules a synchronized JPEG sequence. The participant display follows the take.
 4. CameraScope transfers the saved JPEGs over Wi-Fi to the computer IP from Prepare rig, using TCP port 8080 by default (`wirelessTransferPort` in the local rig configuration). The operator sees counts for images saved on the phones and images received on the laptop. For a partial transfer, choose **Retry missing transfers** while that take is current.
-5. Select **Open in Frame review**. Each session has its own `frames/SESSION` folder with the CameraScope report, manifest and JPEGs grouped by sequence index for later reconstruction.
+5. The capture result shows the full take folder containing the CameraScope report, manifest and JPEGs. Select **Open in Frame review**. Custom destinations remain listed after restarting the app. Keep the drive connected and the take folder in place for review or transfer retries.
 
 ## Review saved captures
 

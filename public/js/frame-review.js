@@ -17,7 +17,7 @@ app.innerHTML=`<a class="skip-link" href="#workspace">Skip to workspace</a><asid
   <section class="work-section">${section(1,'Choose a capture','Open a transferred session from the lab computer.')}
     <div class="review-session-row"><label>Capture session<select id="review-session" disabled><option value="">Loading sessions…</option></select></label>${action('Reload session','reload','secondary','id="review-reload" disabled')}${action(`${icon('download',16)} Export review summary`,'export','secondary','id="review-export" disabled')}</div>
     <p id="review-session-info" class="rig-caption" role="status"></p>
-    <details class="review-source"><summary>Capture folder and setup</summary><p id="review-root"></p><p>Reads <code>frames / SESSION / frame-manifest.json</code> and its image folders. To use an existing capture folder, set <code>RIG_CAPTURE_ROOT</code> to the folder containing <code>frames</code> before starting the server.</p><p>CameraScope and the original webapp do not need to run for this review.</p></details>
+    <details class="review-source"><summary>Capture folder and setup</summary><p id="review-root"></p><p>Review includes takes saved to custom folders from Capture. To review older sessions, set <code>RIG_CAPTURE_ROOT</code> to their folder containing <code>frames</code> before starting the server.</p></details>
     <div id="review-empty" hidden></div><div id="review-summary" class="review-summary" hidden></div>
   </section>
   <section class="work-section" id="review-controls" hidden>${section(2,'Choose a frame','All camera views use the same sequence index. Left / right arrows step through frames.')}
@@ -90,7 +90,7 @@ async function library(){
     state.library=await request('/api/review/sessions',controller.signal);
     if(controller!==libraryRequest)return;
     const sessions=state.library.sessions;
-    $('review-root').textContent=`Capture folder: ${state.library.captureRoot}`;
+    $('review-root').textContent=[`Default capture folder · ${state.library.captureRoot}`,state.library.warning].filter(Boolean).join(' · ');
     $('review-session').innerHTML=sessions.length?sessions.map(session=>`<option value="${esc(session.id)}">${esc(session.id)}${session.error?' · Needs attention':''}</option>`).join(''):'<option value="">No transferred sessions</option>';
     $('review-session').disabled=!sessions.length;
     $('review-empty').hidden=!!sessions.length;
