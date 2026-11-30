@@ -24,7 +24,7 @@ async function fixture(t) {
       {cameraId:'cam-2',file:null,dropped:true,captureDropped:true}]}]};
   const manifestFile=path.join(session,'frame-manifest.json');
   await writeFile(manifestFile,'\uFEFF'+JSON.stringify(manifest));
-  const service=new FrameReview({configStore:{read:async()=>({outputRoot:root})},env:{}});
+  const service=new FrameReview({projectRoot:root,configStore:{read:async()=>({outputRoot:root})},env:{}});
   return {root,session,manifest,manifestFile,service};
 }
 test('manifest outcomes distinguish dropped capture, failed transfer and legacy unknown',()=>{
@@ -113,7 +113,7 @@ test('invalid manifests fail clearly while empty roots and single-object manifes
   const single={...manifest,frames:{...manifest.frames[0],files:manifest.frames[0].files[0]}};
   await writeFile(manifestFile,JSON.stringify(single));
   assert.equal((await service.session('take-01')).cameras.length,1);
-  const missing=new FrameReview({configStore:{read:async()=>({outputRoot:root})},env:{RIG_CAPTURE_ROOT:path.join(root,'absent')}});
+  const missing=new FrameReview({projectRoot:root,configStore:{read:async()=>({outputRoot:root})},env:{RIG_CAPTURE_ROOT:path.join(root,'absent')}});
   assert.deepEqual((await missing.list()).sessions,[]);
   assert.match((await missing.list()).captureRoot,/absent$/);
 });
