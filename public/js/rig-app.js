@@ -8,6 +8,7 @@ import {reportedManualSettings,effectiveRate,validCameraNumber} from './manual-c
 
 const app=document.getElementById('app'), overlays=document.getElementById('overlay-root');
 const byId=id=>document.getElementById(id);
+const clockSyncAction='sync-phone-clocks';
 const modes=['OFF','AUTO','INCANDESCENT','FLUORESCENT','WARM_FLUORESCENT','DAYLIGHT','CLOUDY_DAYLIGHT','TWILIGHT','SHADE'];
 let status={connected:false,phones:[],events:[],checkedAt:0}, selection={}, busy=false, loading=true, connected=true, pollBusy=false, reviewed=null, lastResult=null;
 let toastTimer,dialogTrigger;
@@ -50,7 +51,7 @@ function verificationTable(verification){
 try { selection=JSON.parse(localStorage.getItem('rig-selection-v1')||'{}')||{}; } catch {}
 const phones=()=>observedPhones(status);
 const selected=()=>phones().filter(phone=>selection[phone.id]);
-const canOperate=()=>!busy&&!status.busy&&connected&&status.connected&&Date.now()-status.checkedAt<=20000&&status.workflowKnown&&!status.workflowBusy&&selected().length>0;
+const canOperate=(targets=selected())=>!busy&&!status.busy&&connected&&status.connected&&Date.now()-status.checkedAt<=20000&&status.workflowKnown&&!status.workflowBusy&&targets.length>0;
 const button=(label,action,style='secondary',extra='')=>`<button class="button ${style}" data-rig-action="${action}" ${extra}>${label}</button>`;
 const pill=(label,tone='neutral')=>`<span class="pill ${tone}">${esc(label)}</span>`;
 function toast(message){const el=byId('toast');el.textContent=message;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),5500);}
@@ -80,6 +81,7 @@ function renderShell(){
         <p class="rig-caption">Apply sends manual settings to the selected phones. Their running previews briefly reconnect so CameraScope opens them with the new settings. Each phone limits values to what its camera supports.</p><div id="rig-command-results" aria-live="polite"></div></section>
       <section class="work-section"><div class="section-heading"><div class="section-title"><span class="section-number">3</span><div><h2>Check clock offsets</h2><p>Measure each selected phone’s clock offset relative to the lab computer.</p></div></div>${button('Check clocks','sync','secondary','id="rig-sync"')}</div><p id="rig-sync-summary"></p><p class="rig-caption">Capture refreshes synchronization and aligns the selected cameras for each take.</p></section>
       <section class="work-section"><div class="section-heading"><div class="section-title"><span class="section-number">4</span><div><h2>Participant display</h2><p>Open this on the participant’s screen before recording a session in Capture.</p></div></div><a class="button secondary" href="/participant.html" target="participant-display">Open display</a></div></section>
+      <section class="work-section"><div class="section-heading"><div><h2>Sync phone clocks (optional)</h2><p>Set the system time on connected rig phones to match the lab computer. Offline phones are skipped.</p></div>${button('Sync phone clocks',clockSyncAction,'secondary','id="rig-phone-clocks"')}</div><p class="rig-caption">Requires an authorized Android Debug Bridge (ADB) connection over USB or wireless debugging.</p><div id="rig-phone-clock-results" role="status"></div></section>
       <div class="step-footer"><span class="footer-hint">Preparation does not start a capture.</span><div class="next-action"><small>Camera geometry solving is not connected yet.</small><a class="button primary" href="/calibration">Open color calibration ${icon('arrow',17)}</a></div></div>
     </main><footer class="app-footer"><span>Prepare rig · CameraScope integration</span></footer></div>`;
 }
@@ -140,6 +142,8 @@ function updateStatus(){
   syncSettingsForm(chosen);
   byId('rig-refresh').disabled=busy||pollBusy;
   byId('rig-sync').disabled=!canOperate();
+  byId('rig-phone-clocks').disabled=!canOperate(list);
+  byId('rig-phone-clocks').textContent=status.busy===clockSyncAction?'Syncing phone clocks…':'Sync phone clocks';
   byId('rig-preview-start').disabled=!canOperate()||!status.gateway?.running;
   byId('rig-preview-stop').disabled=!canOperate();
   document.querySelectorAll('#rig-settings input,#rig-settings select,[data-rig-action="select-all"],[data-rig-action="deselect-all"]').forEach(el=>el.disabled=busy||!!status.busy);
@@ -155,14 +159,32 @@ async function refresh(manual=false){
   catch{connected=false;status={...status,connected:false};}
   finally{loading=false;pollBusy=false;updateStatus();}
 }
+function showClockResults(results){
+  const synced=results.filter(result=>result.ok).length;
+  const skipped=results.filter(result=>result.skipped).length;
+  const failed=results.length-synced-skipped;
+  const counts=[`${synced} synced`,`${skipped} skipped`,...(failed?[`${failed} need attention`]:[])];
+  byId('rig-phone-clock-results').innerHTML=`<div class="rig-result-list"><strong>${counts.join(' · ')}</strong>${results.map(result=>{
+    const message=result.ok?'Time verified.':result.skipped?result.message:`${result.error.message} ${result.error.next}`;
+    return `<p class="${result.ok?'text-success':result.skipped?'muted':'text-warning'}"><strong>${esc(result.name)}</strong> · ${esc(message)}</p>`;
+  }).join('')}</div>`;
+}
 async function operate(action,settings,ids=selected().map(p=>p.id)){
-  if(!canOperate())return;closeDialog();busy=true;status.busy=action;updateStatus();
-  try{const result=await request(`/api/rig/${action}`,{ids,settings,...(action==='settings'?{refreshPreview:true}:{})});lastResult={action,results:result.results};status=result.status;status.busy=null;
+  const syncClocks=action===clockSyncAction;
+  if(!canOperate(syncClocks?phones():undefined))return;closeDialog();busy=true;status.busy=action;updateStatus();
+  if(syncClocks)byId('rig-phone-clock-results').textContent='Syncing phone clocks…';
+  try{const result=await request(`/api/rig/${action}`,syncClocks?{}:{ids,settings,...(action==='settings'?{refreshPreview:true}:{})});status=result.status;status.busy=null;
+    if(syncClocks){showClockResults(result.results);return;}
+    lastResult={action,results:result.results};
     if(action==='settings'&&result.ok)dirtyFields.clear();
     const attention=result.results.some(r=>showReadbackWarning(r.verification)||r.live&&(!r.live.fresh||r.live.overrides.length));
     toast(!result.ok||attention?'Check the per-phone settings results.':'Command completed. Review the per-phone results.');
     if(!result.ok)dialog('Some phones need attention',result.results.filter(r=>!r.ok).map(r=>`<p><strong>${esc(r.id)}</strong>: ${esc(r.error.message)}</p><p>${esc(r.error.next)}</p>${verificationTable(r.verification)}`).join(''));
-  }catch(error){dialog('Rig operation could not complete',`<p>${esc(error.message)}</p><p>${esc(error.next||'Read status before retrying. A timed-out command may still be running on the server.')}</p>`);}
+  }catch(error){
+    const next=error.next||'Read status before retrying. A timed-out command may still be running on the server.';
+    if(syncClocks)byId('rig-phone-clock-results').textContent=`${error.message} ${next}`;
+    else dialog('Rig operation could not complete',`<p>${esc(error.message)}</p><p>${esc(next)}</p>`);
+  }
   finally{busy=false;status.busy=null;await refresh(true);}
 }
 function applyEditedSettings(){
@@ -190,7 +212,7 @@ async function setup(){
       <form id="rig-connection"><div class="rig-config-destination"><div class="field-help-label"><label for="config-pc-ip">Computer destination IP</label>${helpLink('help-laptop-ip','Where do I find the computer destination IP address?','Where do I find this?')}</div><input id="config-pc-ip" value="${esc(config.pcIp)}" required><small>Use this computer’s Wi-Fi or Ethernet IPv4 address. Phones send video here.</small></div>
       <h3>Phones</h3><div id="rig-config-phones">${config.phones.map(configPhoneRow).join('')}</div>${button('Add camera','add-config-phone','secondary small','type="button"')}
       <h3>Saved camera defaults</h3><p>These values are saved on the laptop. Use Camera settings in Prepare rig to change the phones. A long exposure extends the frame interval (100 ms allows up to 10 FPS).</p><div class="rig-fields"><label>ISO<input id="config-iso" type="number" value="${config.iso}" min="1" step="1" required></label><label>Exposure (ms)<input id="config-exposure" type="number" value="${config.exposureMs}" min="0" step="any" required></label><label>Frame rate (fps)<input id="config-fps" type="number" value="${config.frameRate}" min="0" step="any" required></label><label>White balance<select id="config-awb">${modes.map(mode=>`<option ${mode===config.colorProcessing.awbMode?'selected':''}>${mode}</option>`).join('')}</select></label></div></form>
-      <p>Saving changes the local configuration. Changing phone routes restarts the gateway and may interrupt views; it sends no commands to the phones. Finish recordings before saving.</p><p class="rig-caption">Configuration is saved in <code>.camerascope/rig-config.json</code>. Clock checks use the independent CameraScope Python CLI; set its installation paths in this file or with CAMERASCOPE_ROOT / CAMERASCOPE_PYTHON. To import an old installation, use <code>npm run import-config -- PATH-TO-webapp-config.json --replace</code> after backing up the local file.</p>`,`${button('Cancel','close')}${button('Save configuration','save-config','primary')}`);
+      <p>Saving changes the local configuration. Changing phone routes restarts the gateway and may interrupt views; it sends no commands to the phones. Finish recordings before saving.</p><p class="rig-caption">Configuration is saved in <code>.camerascope/rig-config.json</code>. The server detects a nearby CameraScope checkout and Python for clock checks and capture. Use this file or <code>CAMERASCOPE_ROOT</code> and <code>CAMERASCOPE_PYTHON</code> for custom paths. To import an old installation, use <code>npm run import-config -- PATH-TO-webapp-config.json --replace</code> after backing up the local file.</p>`,`${button('Cancel','close')}${button('Save configuration','save-config','primary')}`);
   }catch(error){dialog('Configuration unavailable',`<p>${esc(error.message)}</p><p>${esc(error.next||'Check the local rig configuration file and retry.')}</p>`);}
 }
 async function setupOperation(action,value){
@@ -198,7 +220,7 @@ async function setupOperation(action,value){
   closeDialog();busy=true;status.busy=action;updateStatus();
   try {
     const result=await request(`/api/rig/${action}`,value||{});status=result.status;status.busy=null;
-    if(action==='config'){dirtyFields.clear();lastResult=null;}
+    if(action==='config'){dirtyFields.clear();lastResult=null;byId('rig-phone-clock-results').textContent='';}
     toast(action==='config'?'Configuration saved. Start selected previews to route video.':'Gateway command completed.');
   }catch(error){dialog('Setup could not complete',`<p>${esc(error.message)}</p><p>${esc(error.next||'Read status before retrying.')}</p>`);}
   finally{busy=false;status.busy=null;await refresh(true);}
@@ -214,7 +236,7 @@ const actions={refresh:()=>refresh(true),'select-all':()=>{if(busy||status.busy)
   'save-config':saveConfig,'gateway-start':()=>setupOperation('gateway-start'),'gateway-stop':()=>setupOperation('gateway-stop'),
   'remove-config-phone':el=>el.closest('.rig-config-phone').remove(),
   'add-config-phone':()=>{const rows=byId('rig-config-phones');if(rows.children.length>=64)return;const used=new Set([...rows.querySelectorAll('[data-field="id"]')].map(el=>el.value));let index=1;while(used.has(`cam-${index}`))index++;rows.insertAdjacentHTML('beforeend',configPhoneRow({id:`cam-${index}`,name:`CAM ${String(index).padStart(2,'0')}`,ip:'',enabled:true}));},
-  sync:()=>operate('sync'),phone:el=>phoneDetails(el.dataset.id),
+  sync:()=>operate('sync'),[clockSyncAction]:()=>operate(clockSyncAction),phone:el=>phoneDetails(el.dataset.id),
   'review-preview-start':()=>reviewPreview(true),'review-preview-stop':()=>reviewPreview(false),
   'preview-start':()=>{if(reviewed)operate('preview-start',undefined,reviewed.ids);},'preview-stop':()=>{if(reviewed)operate('preview-stop',undefined,reviewed.ids);},
   'retry-preview':el=>{const card=el.closest('[data-phone-id]');players.get(card.dataset.phoneId)?.close();players.delete(card.dataset.phoneId);delete card.querySelector('.camera-preview').dataset.path;updateStatus();},

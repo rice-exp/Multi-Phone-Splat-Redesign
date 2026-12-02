@@ -13,6 +13,7 @@ test('server serves real workflows and refuses invented participant capture cues
   const origin='http://127.0.0.1:14317';
   const html=await fetch(origin);assert.equal(html.status,200);assert.match(await html.text(),/Rice Experiential Pixels Lab/);
   const js=await fetch(`${origin}/js/rig-app.js`);assert.match(js.headers.get('content-type'),/javascript/);
+  assert.match(await js.text(), /Participant display<\/h2>[\s\S]*Sync phone clocks \(optional\)<\/h2>[\s\S]*class="step-footer"/);
   for(const retired of ['/js/app.js','/js/model.js','/js/viewer.js','/js/preview.js','/archive/prototype/app.js'])assert.equal((await fetch(origin+retired)).status,404);
   for(const page of ['/calibration','/capture','/reconstruction','/splats','/?demo=1'])assert.equal((await fetch(origin+page)).status,200);
   assert.equal((await fetch(`${origin}/api/demo-status`)).status,410);
@@ -35,6 +36,9 @@ test('server serves real workflows and refuses invented participant capture cues
   assert.equal((await fetch(`${origin}/api/review/image?session=test-take&index=0&camera=unlisted`)).status,404);
   const rigWrite=await fetch(`${origin}/api/rig/settings`,{method:'POST',headers:{Origin:'http://external.example','Content-Type':'application/json','X-Rig-Request':'1'},body:'{}'});assert.equal(rigWrite.status,403);
   const formWrite=await fetch(`${origin}/api/rig/sync`,{method:'POST',body:'{}'});assert.equal(formWrite.status,403);
+  const clocks=await fetch(`${origin}/api/rig/sync-phone-clocks`,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Rig-Request':'1'},body:'{}'});
+  assert.equal(clocks.status,200);
+  const clockResults=await clocks.json();assert.equal(clockResults.ok,true);assert.deepEqual(clockResults.results,[]);
   const configRead=await(await fetch(`${origin}/api/rig/config`)).json();assert.equal(configRead.config.phones.length,0);assert.equal(configRead.config.pcIp,'');assert.equal(configRead.config.cameraScopeRoot,undefined);
   const configWrite=await fetch(`${origin}/api/rig/config`,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Rig-Request':'1'},body:JSON.stringify({phones:[],pcIp:'192.168.50.20'})});
   assert.equal(configWrite.status,200);

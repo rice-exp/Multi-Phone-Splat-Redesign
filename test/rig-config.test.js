@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import os from 'node:os';
@@ -27,6 +27,32 @@ test('old CameraScope configuration migration preserves IDs, serials, CLI paths 
   const store=await storeFor(t);await store.write(migrateConfig(old));
   await store.update({phones:[{id:'camera-left',name:'Left renamed',ip:'192.168.50.122',enabled:false}]});
   const value=await store.read();assert.equal(value.phones[0].serial,'existing-phone');assert.equal(value.frameCount,145);assert.equal(value.cameraScopeRoot,old.cameraScopeRoot);assert.equal(value.outputRoot,'custom-captures');
+});
+test('resolves a sibling CameraScope checkout for existing default configs and honors manual overrides',async t=>{
+  const {file}=await storeFor(t);
+  const directory=path.dirname(file);
+  const projectRoot=path.join(directory,'redesign');
+  const checkout=path.join(directory,'CloneCameraScope','CameraScope-main','CameraScope-main');
+  await mkdir(path.join(checkout,'scripts'),{recursive:true});
+  await writeFile(path.join(checkout,'scripts','camerascope_cli.py'),'');
+
+  const store=new RigConfigStore({file,env:{},projectRoot});
+  const detected=await store.initialize();
+  assert.equal(detected.cameraScopeRoot,checkout);
+  assert.equal(detected.pythonExecutable,'');
+  assert.equal(JSON.parse(await readFile(file,'utf8')).cameraScopeRoot,'');
+
+  const saved=JSON.parse(await readFile(file,'utf8'));
+  delete saved.cameraScopeRoot;delete saved.pythonExecutable;
+  await writeFile(file,JSON.stringify(saved));
+  assert.equal((await store.read()).cameraScopeRoot,checkout);
+
+  await store.write({...detected,cameraScopeRoot:'custom/CameraScope',pythonExecutable:'custom/python'});
+  assert.equal((await store.read()).cameraScopeRoot,'custom/CameraScope');
+  assert.equal((await store.read()).pythonExecutable,'custom/python');
+  const override=new RigConfigStore({file,projectRoot,env:{CAMERASCOPE_ROOT:'other/CameraScope',CAMERASCOPE_PYTHON:'other/python'}});
+  assert.equal((await override.read()).cameraScopeRoot,'other/CameraScope');
+  assert.equal((await override.read()).pythonExecutable,'other/python');
 });
 test('invalid browser configuration leaves the saved file unchanged',async t=>{
   const store=await storeFor(t);await store.initialize();const before=await readFile(store.file,'utf8');

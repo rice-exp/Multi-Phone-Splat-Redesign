@@ -64,11 +64,16 @@ defaults. A new rig starts with ISO 1600. Edit saved defaults in Connection setu
 Existing browser selection preferences take precedence over selected-by-default
 flags; new cameras use the saved flag.
 
-Clock checks need the **CameraScope Python CLI**, independently of the old
-webapp. Set `cameraScopeRoot` to the directory containing `scripts/camerascope_cli.py`
-and `pythonExecutable` to your Python installation in the local configuration.
-The supplied CloneCameraScope repository nests this directory at
-`CameraScope-main/CameraScope-main`. Alternatively use server environment settings:
+Clock checks and capture use the **CameraScope Python CLI**. The rig server
+looks for CameraScope or CloneCameraScope next to the redesign checkout,
+including the nested `CameraScope-main/CameraScope-main` layout in CloneCameraScope.
+It looks for a working Python on `PATH`, in the standard per-user Windows
+Python installation folder, and in the bundled Codex runtime when available.
+Restart the server after installing Python or moving a checkout.
+
+For a custom installation, set `cameraScopeRoot` to the directory containing
+`scripts/camerascope_cli.py` and `pythonExecutable` to your Python executable in
+the local configuration. Environment variables take precedence over those values.
 
 ```powershell
 $env:CAMERASCOPE_ROOT = "C:\path\to\CloneCameraScope\CameraScope-main\CameraScope-main"
@@ -78,6 +83,19 @@ npm start
 
 Preview/status/settings commands use UDP directly and need neither Python nor
 ADB. Executable paths are configured locally, not through browser inputs.
+
+**Sync phone clocks (optional)** runs at the bottom of Prepare rig. It sets and
+verifies system time on all configured phones that respond to CameraScope and
+are connected to ADB. Camera selection does not limit this step. Offline phones
+are skipped. Install Android Platform Tools on the lab computer and authorize
+USB or paired wireless debugging on the phones. The server uses `adb` on `PATH`
+or `adbExecutable` in the local rig configuration. For USB or named wireless
+devices, set each phone's `serial` in that file to match `adb devices`. A wireless
+ADB address in `IP:port` form can also be matched to its configured phone IP.
+
+The sync leaves time zones and automatic time settings unchanged. Android may
+adjust its clock again when automatic date and time is enabled. The existing
+**Check clocks** step measures CameraScope's capture timing offsets separately.
 
 Optional server settings: `RIG_CONFIG_PATH` overrides the configuration file;
 `MEDIAMTX_EXECUTABLE` overrides the gateway runtime; `RIG_GATEWAY_AUTOSTART=0`

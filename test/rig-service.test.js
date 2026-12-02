@@ -278,6 +278,73 @@ test('empty or duplicate sync reports cannot silently pass',async()=>{
     const f=fixture();f.report({results});assert.equal((await f.service.operate('sync',['cam-1'])).ok,false);
   }
 });
+
+test('phone clock sync uses the lab time for every connected rig phone, skipping offline phones',async()=>{
+  const labTime=1796227200123;
+  const calls=[];
+  const f=fixture({now:()=>labTime,run:async(exe,args)=>{
+    assert.equal(exe,'lab-adb');calls.push(args);
+    if(args[0]==='devices')return {stdout:'List of devices attached\r\nusb-front\tdevice\r\n192.168.50.102:5555\tdevice\r\n192.168.50.103:5555\tdevice\r\nusb-offline\toffline\r\nunrelated\tdevice\r\n'};
+    return {stdout:args[3]==='date'?`${labTime}000000\r\n`:''};
+  }});
+  f.config.adbExecutable='lab-adb';
+  f.config.phones[0].serial='usb-front';
+  f.config.phones[0].enabled=false;
+  f.config.phones.push({id:'cam-3',name:'Side',ip:'192.168.50.103'}, {id:'cam-4',name:'Top',ip:'192.168.50.104',serial:'usb-offline'});
+  f.offline();
+
+  const {ok,results}=await f.service.operate('sync-phone-clocks');
+  assert.equal(ok,true);
+  assert.deepEqual(results.map(result=>[result.id,result.ok,result.skipped]),[
+    ['cam-1',true,undefined],['cam-2',false,true],['cam-3',true,undefined],['cam-4',false,true]
+  ]);
+  assert.deepEqual(calls.filter(args=>args.includes('set-time')).map(args=>args.slice(1)),[
+    ['usb-front','shell','cmd','alarm','set-time',String(labTime)],
+    ['192.168.50.103:5555','shell','cmd','alarm','set-time',String(labTime)]
+  ]);
+  assert.deepEqual(calls.filter(args=>args.includes('date')).map(args=>args[1]),['usb-front','192.168.50.103:5555']);
+  assert.equal(f.service.status().phones[0].sync,null);
+});
+
+test('phone clock sync skips all offline phones without launching ADB and obeys the capture lock',async()=>{
+  const f=fixture({command:async()=>{throw Object.assign(Error('Offline'),{code:'PHONE_TIMEOUT'});}});
+  const {ok,results}=await f.service.operate('sync-phone-clocks');
+  assert.equal(ok,true);assert.ok(results.every(result=>result.skipped));assert.equal(f.executions.length,0);
+  const active=fixture();active.running();
+  await assert.rejects(()=>active.service.operate('sync-phone-clocks'),{code:'WORKFLOW_BUSY'});
+  assert.equal(active.executions.length,0);
+});
+
+test('a phone that disconnects after ADB discovery is skipped and receives no readback command',async()=>{
+  const calls=[];
+  const f=fixture({run:async(_,args)=>{
+    calls.push(args);
+    if(args[0]==='devices')return {stdout:'List of devices attached\nusb-front\tdevice\n'};
+    throw Object.assign(Error('ADB transport failed'),{stderr:'adb: device offline\n'});
+  }});
+  f.config.phones[0].serial='usb-front';
+  f.offline();
+  const {ok,results}=await f.service.operate('sync-phone-clocks');
+  assert.equal(ok,true);
+  assert.ok(results.every(result=>result.skipped));
+  assert.equal(calls.length,2);
+  assert.ok(calls[1].includes('set-time'));
+});
+
+test('phone clock sync reports failed readback and never writes to an ambiguous ADB device',async()=>{
+  const calls=[];
+  const f=fixture({run:async(_,args)=>{
+    calls.push(args);
+    if(args[0]==='devices')return {stdout:'List of devices attached\nshared\tdevice\n192.168.50.102:5555\tdevice\n'};
+    return {stdout:args[3]==='date'?'1\n':''};
+  }});
+  f.config.phones[0].serial='shared';
+  f.config.phones.push({id:'cam-3',name:'Side',ip:'192.168.50.103',serial:'shared'});
+  const {ok,results}=await f.service.operate('sync-phone-clocks');
+  assert.equal(ok,false);
+  assert.deepEqual(results.map(result=>result.error.code),['ADB_TARGET_AMBIGUOUS','CLOCK_UNVERIFIED','ADB_TARGET_AMBIGUOUS']);
+  assert.deepEqual(calls.filter(args=>args.includes('set-time')).map(args=>args[1]),['192.168.50.102:5555']);
+});
 test('CameraScope requested settings must match all values and manual exposure',()=>{
   const state={iso:200,exposureMs:8,frameDurationMs:33.333332,autoExposureEnabled:false,colorProcessing:{awbMode:'DAYLIGHT',awbLock:false}};
   assert.equal(settingsMatch(state,settings),true);
