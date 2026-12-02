@@ -10,6 +10,8 @@ function render(state) {
   document.querySelectorAll('[data-participant-stage]').forEach(el=>el.classList.toggle('active',el.dataset.participantStage===view.phase));
   document.querySelector('#participant-instruction').textContent=view.instruction;
   document.querySelector('#participant-timer').textContent=view.timer;
+  document.querySelector('#participant-timer-label').textContent=view.timerLabel;
+  document.querySelector('#participant-saving').textContent=view.saving||'Saving images to the computer';
   document.querySelector('#participant-session').textContent=view.session;
   document.querySelector('#participant-alert').textContent=['cancelled','interrupted'].includes(view.phase)?'Capture incomplete.':'';
   connection.textContent=view.connection;connection.className=view.phase?'pill connected':'pill';
@@ -31,4 +33,4 @@ document.addEventListener('fullscreenchange',()=>{document.querySelector('#fulls
 // SSE heartbeats prove that the server is alive, not that capture is active.
 setInterval(()=>{
   if(lastState)render(lastState);
-},1000);
+},250);

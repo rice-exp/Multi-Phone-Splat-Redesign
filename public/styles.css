@@ -3937,3 +3937,32 @@ dialog::backdrop {
   .color-preset-browser { grid-template-columns:minmax(0,1fr); gap:18px; }
   .color-preset-details { padding:18px; }
 }
+
+/* Hold the review layout through loading and errors so playback never collapses the page. */
+.review-grid { align-content:start; }
+.review-frame-placeholder { position:sticky; top:24px; align-self:start; }
+.review-current-metrics { box-sizing:border-box; }
+.participant-clock { margin-left:auto; display:grid; gap:6px; text-align:right; }
+.participant-clock small { font-size:12px; line-height:1.4; }
+.participant-clock .participant-timer { margin-left:0; white-space:nowrap; }
+.participant-steps>section>div { min-width:0; }
+#participant-saving { font-size:13px; line-height:1.5; }
+.take-progress-panel { border:1px solid var(--line); border-radius:12px; padding:24px; background:var(--paper); }
+.take-progress-steps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; list-style:none; padding:0; margin:0; }
+.take-progress-steps li { display:flex; align-items:center; gap:10px; padding:14px 12px; border:1px solid var(--line); border-radius:8px; color:var(--muted); font-size:13px; }
+.take-progress-steps li>span { display:flex; align-items:center; justify-content:center; flex:none; width:25px; height:25px; border:1px solid currentColor; border-radius:50%; font-size:12px; }
+.take-progress-steps .active { background:var(--mint); color:var(--green); border-color:var(--green); }
+.take-progress-steps .complete { color:var(--green); }
+.take-progress-summary { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:16px; font-size:13px; line-height:1.6; }
+.take-progress-summary p { margin:0; }
+.take-countdown { display:grid; gap:2px; flex:none; text-align:right; }
+.take-countdown strong { font-size:28px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.take-countdown span { font-size:12px; color:var(--muted); }
+#take-form .capture-field { display:grid; gap:8px; min-width:0; }
+#take-form .capture-field .field-help-label label { display:block; }
+#take-form .capture-field input { width:100%; min-width:0; }
+@media(max-width:760px) {
+  .take-progress-panel { padding:18px; }
+  .take-progress-steps { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .take-progress-steps li { padding:10px; }
+}

@@ -14,7 +14,7 @@ const cornerNames={
   [SPYDER24.id]:['top-left (white)','top-right (aqua)','bottom-right (dark skin)','bottom-left (black)']
 };
 const w={chart:CLASSIC24,image:null,source:'',sample:false,corners:[],fit:null,samples:[],adjust:defaultAdjustments(),split:50,camera:'',name:'',message:'',profiles:[],loaded:false,loading:false,cursor:[0.5,0.5],rig:null,rigId:'',rigMessage:'Refresh cameras to find running previews.',captureMeta:null,alignment:'auto',detection:null};
-let previewPixels=null,activeRoot=null,worker=null,rejectDetection=null,cameraMessage='Camera disconnected',viewGeneration=0;
+let previewPixels=null,previewDraw=null,activeRoot=null,worker=null,rejectDetection=null,cameraMessage='Camera disconnected',viewGeneration=0;
 let leaderState={activeId:null,presets:[]},overview=null,liveColor=null,pollTimer=null,pollBusy=false,showOriginal=false,liveError='';
 let syncMessage='', syncSource='current', rigOperation=0, displayedPhoneIds=[];
 let appliedAdjustments=defaultAdjustments();
@@ -55,7 +55,8 @@ function restoreManualLeader(phone,status) {
   w.name=profile.name;w.camera=phone.name;w.adjust={...profile.adjustments};appliedAdjustments={...profile.adjustments};
 }
 function adjustmentState(){
-  return Object.keys(w.adjust).some(key=>w.adjust[key]!==appliedAdjustments[key])?'Unapplied edits. Press Apply to update the previews.':'';
+  if(!Object.keys(w.adjust).some(key=>w.adjust[key]!==appliedAdjustments[key]))return '';
+  return w.image?'Previewing unapplied edits on the reference frame. Press Apply to update the leader and follower cameras.':'Unapplied edits. Capture a reference frame to preview them, or press Apply to update the leader and follower cameras.';
 }
 function refreshBindings() {try{leaderState=readLeaderPresets(localStorage);}catch{leaderState={activeId:null,presets:[]};w.message='Saved presets could not be read. Keep your browser data and try reloading the page.';}}
 function updateLiveColor() {
@@ -121,7 +122,7 @@ async function pollCameras() {
 
 function profileSnapshot() {
   if(!w.camera.trim()||!w.name.trim())throw new Error('Enter a camera / lens and profile name before saving.');
-  return {version:1,id:crypto.randomUUID(),name:w.name.trim(),camera:w.camera.trim(),createdAt:new Date().toISOString(),sample:w.sample,pipeline:'decoded-sRGB-image',appliedToHardware:false,target:w.fit?{kind:'chart-reference',name:w.chart.name}:{kind:'manual'},chart:w.fit?structuredClone(w.chart):null,source:{filename:w.source,width:w.image?.width,height:w.image?.height,corners:structuredClone(w.corners),capture:w.captureMeta?structuredClone(w.captureMeta):null,detection:w.detection?structuredClone(w.detection):null},fit:structuredClone(w.fit||{model:'manual',matrix:IDENTITY}),adjustments:{...appliedAdjustments}};
+  return {version:1,id:crypto.randomUUID(),name:w.name.trim(),camera:w.camera.trim(),createdAt:new Date().toISOString(),sample:w.sample,pipeline:'decoded-sRGB-image',appliedToHardware:false,target:w.fit?{kind:'chart-reference',name:w.chart.name}:{kind:'manual'},chart:w.fit?structuredClone(w.chart):null,source:{filename:w.source,width:w.image?.width,height:w.image?.height,corners:structuredClone(w.corners),capture:w.captureMeta?structuredClone(w.captureMeta):null,detection:w.detection?structuredClone(w.detection):null},fit:structuredClone(w.fit||{model:'manual',matrix:IDENTITY}),adjustments:{...w.adjust}};
 }
 function referenceImage() {
   if(!w.image)return null;
@@ -266,7 +267,7 @@ function markup() {
     <p class="cal-caption">Show one complete, matching chart with clear gaps between patches. Check that the sampling boxes sit inside each color patch. For camera calibration, photograph the physical chart under your capture lighting; a product listing image can only test the workflow.</p>
   </section></div>
   <div class="color-main"><section class="work-section color-preview-section"><div class="section-heading"><div class="section-title"><span class="section-number">3</span><div><h2>Before / after</h2><p>${ready?esc(w.source):'Your color preview will appear here.'}</p></div></div></div>
-    ${ready?`<div class="color-comparison" style="aspect-ratio:${w.image.width}/${w.image.height}"><canvas id="color-before" aria-label="Original photo"></canvas><canvas id="color-after" aria-label="Corrected photo" style="clip-path:inset(0 0 0 ${w.split}%)"></canvas><span class="color-image-label original">Original</span><span class="color-image-label corrected">${fit?'Corrected + adjustments':'Manual preview'}</span><span id="color-divider" style="left:${w.split}%"></span></div><label class="color-comparison-control">Comparison <input id="color-split" type="range" min="0" max="100" value="${w.split}" aria-label="Before after split"></label>`:`<div class="color-preview-empty">${icon('frames',32)}<h3>No reference frame</h3><p>Capture a leader frame or load a saved preset. Manual adjustments also work without a frame.</p></div>`}
+    ${ready?`<div class="color-comparison" style="aspect-ratio:${w.image.width}/${w.image.height}"><canvas id="color-before" aria-label="Original photo"></canvas><canvas id="color-after" aria-label="Corrected photo" style="clip-path:inset(0 0 0 ${w.split}%)"></canvas><span class="color-image-label original">Original</span><span id="color-preview-label" class="color-image-label corrected">${adjustmentState()?'Preview · unapplied':fit?'Corrected + adjustments':'Manual preview'}</span><span id="color-divider" style="left:${w.split}%"></span></div><label class="color-comparison-control">Comparison <input id="color-split" type="range" min="0" max="100" value="${w.split}" aria-label="Before after split"></label>`:`<div class="color-preview-empty">${icon('frames',32)}<h3>No reference frame</h3><p>Capture a leader frame or load a saved preset. Manual adjustments also work without a frame.</p></div>`}
     <div class="color-fit-stats"><div><span>Usable chart patches</span><strong>${quality.total?`${quality.usable} / ${quality.total}`:fit?`${fit.accepted} / ${fit.total}`:'—'}</strong></div><div><span>Before fit · RGB error</span><strong>${fit?number(fit.before):'—'}</strong></div><div><span>After fit · RGB error</span><strong>${fit?number(fit.after):'—'}</strong></div></div>
     <p class="cal-caption">${fit?'Error is RGB RMSE (0–255) on the fitted chart, before manual adjustments. It is not an independent accuracy test.':'Calibrate to compare measured patch error. For manual color, choose a leader and use Adjust correction.'}</p>
     <div id="color-status" class="color-status" role="status" aria-live="polite">${esc(w.message)}</div>
@@ -299,14 +300,29 @@ function alignmentMessage() {
 }
 
 function clearFit() {w.fit=null;w.samples=[];w.detection=null;w.adjust=defaultAdjustments();previewPixels=null;appliedAdjustments=defaultAdjustments();}
+function previewDraft() {
+  previewPixels=null;
+  if(previewDraw!==null)return;
+  previewDraw=requestAnimationFrame(()=>{
+    previewDraw=null;
+    if(!activeRoot?.isConnected||!w.image)return;
+    drawCorrection(activeRoot);
+  });
+}
+function drawCorrection(root,recompute=false) {
+  const after=root.querySelector('#color-after');if(!after||!w.image)return;
+  if(!previewPixels||recompute)previewPixels=correctedPixels(w.image,w.fit?.matrix||IDENTITY,w.adjust,w.fit?.offset);
+  after.getContext('2d',{colorSpace:'srgb'}).putImageData(new ImageData(previewPixels,w.image.width,w.image.height),0,0);
+  const label=root.querySelector('#color-preview-label');
+  if(label)label.textContent=adjustmentState()?'Preview · unapplied':w.fit?'Corrected + adjustments':'Manual preview';
+}
 function draw(root,recompute=false) {
   if(!w.image)return;
   const before=root.querySelector('#color-before'),after=root.querySelector('#color-after'),alignment=root.querySelector('#color-alignment');
   if(!before||!after||!alignment)return;
   for(const canvas of [before,after,alignment]){canvas.width=w.image.width;canvas.height=w.image.height;}
   before.getContext('2d',{colorSpace:'srgb'}).putImageData(w.image,0,0);
-  if(!previewPixels||recompute)previewPixels=correctedPixels(w.image,w.fit?.matrix||IDENTITY,appliedAdjustments,w.fit?.offset);
-  after.getContext('2d',{colorSpace:'srgb'}).putImageData(new ImageData(previewPixels,w.image.width,w.image.height),0,0);
+  drawCorrection(root,recompute);
   drawAlignment(alignment);
 }
 
@@ -466,7 +482,7 @@ async function command(action,root) {
       const c=canvas.getContext('2d');c.translate(canvas.width,0);c.rotate(Math.PI/2);c.drawImage(source,0,0);
       w.image=c.getImageData(0,0,canvas.width,canvas.height);w.corners=[];w.alignment='auto';clearFit();w.message='Photo rotated. Press Auto-calibrate to find the chart again.';
     } else if(action==='manual-only') {w.fit=null;previewPixels=null;w.message='Chart fit discarded. Press Apply to use your manual adjustments.';
-    } else if(action==='reset') {w.adjust=defaultAdjustments();w.message='Reset staged. Press Apply to use the default adjustments.';
+    } else if(action==='reset') {w.adjust=defaultAdjustments();previewPixels=null;w.message='Default adjustments previewed. Press Apply to send this reset to the cameras.';
     } else if(action==='save') {
       if(!w.fit)return;
       const profile=profileSnapshot();
@@ -498,7 +514,7 @@ function addCorner(root,point) {
 
 export function mountColorWorkbench(root) {
   activeRoot=root;
-  if(!root){viewGeneration++;camera.close();liveColor?.close();liveColor=null;overview?.close();overview=null;clearInterval(pollTimer);pollTimer=null;cancelDetection();w.loading=false;return;}
+  if(!root){viewGeneration++;cancelAnimationFrame(previewDraw);previewDraw=null;camera.close();liveColor?.close();liveColor=null;overview?.close();overview=null;clearInterval(pollTimer);pollTimer=null;cancelDetection();w.loading=false;return;}
   if(!overview)overview=new ColorCameraOverview(id=>command(`inspect:${id}`,activeRoot));
   refreshBindings();
   if(!pollTimer){pollTimer=setInterval(pollCameras,5000);pollCameras();}
@@ -518,7 +534,7 @@ export function mountColorWorkbench(root) {
     const el=event.target,key=el.dataset.colorAdjust;
     if(el.id==='color-name')w.name=el.value;
     if(el.id==='color-split'){w.split=Number(el.value);root.querySelector('#color-after').style.clipPath=`inset(0 0 0 ${w.split}%)`;root.querySelector('#color-divider').style.left=`${w.split}%`;}
-    if(key){w.adjust[key]=Number(el.value);root.querySelector(`#color-value-${key}`).textContent=`${el.value}${el.dataset.unit}`;root.querySelector('#color-edit-status').textContent=adjustmentState();}
+    if(key){w.adjust[key]=Number(el.value);root.querySelector(`#color-value-${key}`).textContent=`${el.value}${el.dataset.unit}`;root.querySelector('#color-edit-status').textContent=adjustmentState();previewDraft();}
   };
   root.onchange=async event=>{
     const el=event.target;

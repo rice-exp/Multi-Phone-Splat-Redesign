@@ -90,6 +90,21 @@ test('all connected triggers one shared take on every responding phone and skips
   assert.ok(calls.every(args=>!args.includes(phones[1].ip)));
   assert.equal((await review.session(job.session)).totals.recordedTransfers,3);
 });
+
+test('recording estimates use the configured interval, observed phone timing, then saved FPS',async t=>{
+  for(const [mode,expectedMs] of [['explicit',250],['observed',160],['fallback',2000/30]]){
+    const {service,settings,start}=await rigFixture(t);
+    const config=await service.rig.configStore.read();
+    if(mode==='explicit')config.captureIntervalMs=125;
+    if(mode==='observed')Array.from(settings.values()).forEach((state,index)=>{state.frameDurationMs=index?80:40;});
+    let snapshot;
+    service.onChange=()=>{if(service.job.phase==='recording')snapshot={...service.participant(),duration:service.job.recordingDurationMs};};
+    await start();await service.finished;
+    assert.equal(service.job.phase,'saved');assert.equal(snapshot.duration,expectedMs);
+    assert.equal(snapshot.phase,'capturing');assert.equal(snapshot.remainingEstimated,true);
+    assert.ok(snapshot.remaining>0&&snapshot.remaining<=expectedMs/1000);
+  }
+});
 test('a mixed CameraScope take transfers each app’s reported JPEG path and reviews both cameras',async t=>{
   const [legacy,newer]=TEST_CONFIG.phones;
   const framePath=(ip,i)=>(ip===legacy.ip?remote:rigRemote)+`take-${i}.jpg`;

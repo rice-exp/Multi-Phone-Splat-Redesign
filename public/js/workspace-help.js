@@ -109,7 +109,7 @@ function helpContent() {
             <summary>Adjust colors manually without a chart</summary>
             <ol>
               <li>Choose your leader, then click <strong>Adjust color manually</strong> to jump to the sliders. A photo is optional.</li>
-              <li>Adjust <strong>Exposure</strong>, <strong>Warmth</strong>, <strong>Tint</strong> or <strong>Saturation</strong>. Start with small changes.</li>
+              <li>Adjust <strong>Exposure</strong>, <strong>Warmth</strong>, <strong>Tint</strong> or <strong>Saturation</strong>. Start with small changes. If you have captured a reference frame, its comparison updates immediately as you move the sliders.</li>
               <li>Click <strong>Apply manual adjustments to leader &amp; followers</strong>. The camera previews update when you press Apply.</li>
               <li>Look at <strong>Last sync</strong>. Each selected phone should report <strong>Settings matched</strong>. If one failed, reconnect it and choose <strong>Retry with same settings</strong>.</li>
             </ol>
@@ -126,7 +126,7 @@ function helpContent() {
               <li>Review <strong>Before / after</strong>. Drag the comparison slider to reveal more of either version.</li>
               <li>Click <strong>Apply to leader &amp; followers</strong> to send the correction to the phones. Adjust the manual sliders afterward if needed, and press Apply again.</li>
             </ol>
-            <p>A successful automatic fit can appear in the browser previews before it is sent to the phones. Apply sends it to CameraScope. Manual slider edits take effect when you press Apply.</p>
+            <p>A successful automatic fit can appear in the browser previews before it is sent to the phones. Apply sends it to CameraScope. Manual slider edits appear immediately on the captured reference image. The live camera previews change after you press Apply.</p>
             <p>If detection fails, open <strong>Manual alignment</strong>. Click the centers of the four outer corner patches in the order shown, then click <strong>Calibrate from points</strong> when it lights up after the fourth point. Use the colored squares themselves when choosing the points.</p>
             <p>A fit with larger remaining error may offer <strong>Apply approximate correction to leader &amp; followers</strong>. Review the result first. If application is blocked, try brighter, even lighting and check the chart model and points. <strong>Use manual adjustments only</strong> lets you discard that fit and work with the sliders.</p>
             <p>To use a custom chart, open <strong>Chart layout &amp; custom reference</strong> and import a reference JSON file containing its layout and known sRGB colors. Ask the chart supplier for those values.</p>
@@ -162,6 +162,76 @@ function helpContent() {
         </div>
       </details>
 
+      <details class="help-topic" name="workspace-help-topics" data-help-section="capture">
+        <summary><span>Capture<small>Record a take and save the images</small></span>${icon('chevron',18)}</summary>
+        <div class="help-content">
+          <p>A <strong>take</strong> is one recording session. The app asks the phones to take a sequence of synchronized photos, then transfers those photos to your computer.</p>
+          <ol>
+            <li>Finish <strong>Prepare rig</strong> and apply any color settings you want to use. Keep CameraScope open on each phone and keep the phones on the same network as the computer.</li>
+            <li>Open <strong>Capture</strong>. Enter a recognizable <strong>Session name</strong>, such as “Standing pose 01.”</li>
+            <li>Choose <strong>Frames per camera</strong> and a <strong>Save to folder</strong> destination, or leave the destination blank to use the default shown.</li>
+            <li>Leave <strong>All connected phones</strong> selected to include every configured phone that responds, even if its preview is off. Use <strong>Choose phones</strong> to record only a subset.</li>
+            <li>Open <strong>Participant display</strong> if the person being recorded needs to see the stages. Click <strong>Record and save</strong> once. The app checks the cameras, synchronizes their clocks and begins the take.</li>
+            <li>Watch <strong>Capture progress</strong>. Wait for <strong>Complete</strong> before treating the take as fully saved. Then click <strong>Open in Frame review</strong>.</li>
+          </ol>
+          <details class="help-more" id="help-capture-frames">
+            <summary>How many frames should I record?</summary>
+            <p><strong>Frames per camera</strong> is the number of photos requested from each phone, from 1 to 300. For a first test, enter <strong>1</strong>. With seven phones, 10 frames per camera requests 70 photos in total.</p>
+            <p>More frames take longer to record and transfer. The recording duration depends on the interval between photos. The recording countdown is an estimate based on frame count and the available camera timing.</p>
+          </details>
+          <details class="help-more" id="help-capture-folder">
+            <summary>Where will the images be saved?</summary>
+            <p>In <strong>Save to folder</strong>, enter a full folder path on the computer running this app, such as <code>C:/Captures</code>. Leave the field blank to use the displayed default. The app creates a separate subfolder for each take.</p>
+            <p>The capture result shows the full take folder. Custom destinations remain available in Frame review after restarting. Keep the folder in place and keep an external drive connected if you saved there.</p>
+          </details>
+          <details class="help-more" id="help-capture-progress">
+            <summary>What do the stages and timer mean?</summary>
+            <ol>
+              <li><strong>Preparing:</strong> the app checks the phones and synchronizes their clocks. Wait for Capturing.</li>
+              <li><strong>Capturing:</strong> the phones are recording the sequence. Follow the operator’s instructions. <strong>Estimated time left</strong> counts down from the requested frame count and available timing; it is not a guarantee that every phone has finished.</li>
+              <li><strong>Saving:</strong> recording has returned its report and the images are being saved to the computer. The saved-image count shows transfer progress. Keep the phones connected.</li>
+              <li><strong>Complete:</strong> all requested images have reached the computer. You can open Frame review.</li>
+            </ol>
+            <p>If the countdown reaches zero while cameras are still working, it says <strong>Waiting for cameras</strong>. It does not advance the stage by itself. A partial or failed take is marked incomplete rather than Complete. Both the operator and participant displays use the same capture status.</p>
+          </details>
+          <details class="help-more">
+            <summary>Some images are missing</summary>
+            <p>Read the per-camera results. For a current take with images saved on the phones but not yet transferred, use <strong>Retry missing transfers</strong>. This retries the transfer without recording another take. A photo that was never captured needs a new take.</p>
+            <p>If Capture asks for the CameraScope desktop tools, open <strong>Something isn’t working</strong> below for setup guidance.</p>
+          </details>
+        </div>
+      </details>
+
+      <details class="help-topic" name="workspace-help-topics" data-help-section="frames">
+        <summary><span>Frame review<small>Compare the saved camera images</small></span>${icon('chevron',18)}</summary>
+        <div class="help-content">
+          <ol>
+            <li>After a take, click <strong>Open in Frame review</strong> in Capture, or open <strong>Frame review</strong> from the sidebar.</li>
+            <li>Choose a <strong>Capture session</strong>. If a new take is missing from the list, click <strong>Refresh sessions</strong>. Use <strong>Reload session</strong> after a transfer retry.</li>
+            <li>Use the previous/next buttons, the <strong>Position</strong> field or the <strong>Frame position</strong> slider to choose a shot. Every camera card shows that same numbered shot.</li>
+            <li>Use <strong>Show cameras</strong> to choose the views you want to compare. Scroll through the camera cards; changing frames keeps the image area in place while loading.</li>
+            <li>Click an image to enlarge it. Use <strong>Zoom</strong> in the enlarged view, or <strong>Display rotation</strong> on the page, to inspect it. These display controls do not edit the saved photos.</li>
+          </ol>
+          <details class="help-more" id="help-review-playback">
+            <summary>Play, review speed and keyboard controls</summary>
+            <p><strong>Play</strong> advances through the saved sequence; <strong>Pause</strong> stops it. <strong>Review speed</strong> sets how quickly the viewer advances, not how quickly the photos were captured. Playback waits for each set of images to load, so it may be slower than the chosen rate.</p>
+            <p>When you are not typing in a field, use the left and right arrow keys to step through frames, or Space to play/pause. Changing frames does not move you back to the top of the camera grid.</p>
+          </details>
+          <details class="help-more" id="help-review-timing">
+            <summary>What are sequence index, timing spread and group offset?</summary>
+            <p><strong>Sequence index</strong> identifies the numbered shot shared by the camera views. It may start at zero; <strong>Position</strong> starts at one for easier browsing.</p>
+            <p><strong>Reported timing spread</strong> is the difference between the earliest and latest reported camera timestamps for that shot, in milliseconds. Smaller values mean the reported times are closer. It needs at least two timestamps. <strong>Group offset</strong> compares a camera’s reported time to the group reference.</p>
+            <p>These numbers help you inspect timing; matching frame numbers alone do not prove that every sensor exposed at exactly the same instant. Open a card’s <strong>Details</strong> for its file, timing and recovery information.</p>
+          </details>
+          <details class="help-more" id="help-review-missing">
+            <summary>Unavailable images and recorded issues</summary>
+            <p><strong>Only unavailable images</strong> hides the views that loaded successfully. <strong>Next recorded issue</strong> jumps to a frame with an issue noted in its saved capture record.</p>
+            <p>A dropped frame was not successfully captured. A transfer failure means an image was reported saved on a phone but did not reach the computer. A missing file may have been moved or deleted. Read <strong>Details</strong> for the next step; use Capture for transfer retries, then reload the session here.</p>
+            <p>Review playback and display changes do not modify the photos. Reconstruction is a later workflow step.</p>
+          </details>
+        </div>
+      </details>
+
       <details class="help-topic" name="workspace-help-topics" data-help-section="troubleshooting">
         <summary><span>Something isn’t working<small>Find the next thing to check</small></span>${icon('chevron',18)}</summary>
         <div class="help-content">
@@ -190,7 +260,7 @@ function helpContent() {
           </details>
           <details class="help-more">
             <summary>Apply is unavailable, or the sliders seem to do nothing</summary>
-            <p>Select the leader’s checkbox in Prepare rig and choose it as <strong>Leader phone</strong> in Calibration. Check that it responds and that another rig operation has finished. Move a slider, then press <strong>Apply</strong> to see the change. A blocked chart fit can be removed with <strong>Use manual adjustments only</strong>.</p>
+            <p>Select the leader’s checkbox in Prepare rig and choose it as <strong>Leader phone</strong> in Calibration. Check that it responds and that another rig operation has finished. Move a slider to preview the change on the captured reference image. Press <strong>Apply</strong> to update the leader and follower cameras. A blocked chart fit can be removed with <strong>Use manual adjustments only</strong>.</p>
           </details>
           <details class="help-more">
             <summary>Capture or Check clocks asks for CameraScope desktop tools</summary>
@@ -221,7 +291,15 @@ export function mountWorkspaceHelp(section) {
   const topics=[...dialog.querySelectorAll('details')];
   const initial=dialog.querySelector(`[data-help-section="${section}"]`)||dialog.querySelector('[data-help-section="start"]');
   initial.open=true;
-  if(saved.open&&Array.isArray(saved.topics))topics.forEach((topic,index)=>{topic.open=saved.topics.includes(index);});
+  const topicKey=topic=>{
+    const group=topic.closest('[data-help-section]'),peers=[group,...group.querySelectorAll('details')];
+    return topic.id||group.dataset.helpSection+':'+peers.indexOf(topic);
+  };
+  if(saved.open&&Array.isArray(saved.topicKeys))topics.forEach(topic=>{topic.open=saved.topicKeys.includes(topicKey(topic));});
+  else if(saved.open&&Array.isArray(saved.topics)){
+    const legacy=topics.filter(topic=>!['capture','frames'].includes(topic.closest('[data-help-section]').dataset.helpSection));
+    topics.forEach(topic=>{topic.open=saved.topics.includes(legacy.indexOf(topic));});
+  }
 
   const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
   function limits() {
@@ -243,7 +321,7 @@ export function mountWorkspaceHelp(section) {
   function remember() {
     try {
       sessionStorage.setItem(storageKey,JSON.stringify({bounds,open:dialog.open,
-        topics:topics.flatMap((topic,index)=>topic.open?[index]:[]),scrollTop:body.scrollTop}));
+        topicKeys:topics.filter(topic=>topic.open).map(topicKey),scrollTop:body.scrollTop}));
     } catch { /* The window still works when browser storage is unavailable. */ }
   }
   let opener,workspaceFocus,gesture;

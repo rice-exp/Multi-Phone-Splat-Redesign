@@ -1,15 +1,18 @@
 import {centerWorkflow, workspaceRoute, workspaceShell} from './workflow.js';
 import {esc, icon} from './icons.js';
 import {selectionFor} from './rig-model.js';
+import {helpLink} from './help-link.js';
+import {captureProgressState,participantView} from './participant-state.js';
 
 const $ = id => document.getElementById(id);
 $('app').innerHTML = workspaceShell(workspaceRoute('/capture'), 'Record synchronized images from the cameras and save a session for reconstruction.');
 $('workspace-content').innerHTML = `
+  <section class="work-section take-progress-panel" aria-labelledby="take-progress-heading"><div class="section-heading"><div class="field-help-label"><h2 id="take-progress-heading" tabindex="-1">Capture progress</h2>${helpLink('help-capture-progress','What do the capture stages and timer mean?')}</div></div><div id="take-progress"></div></section>
   <section class="work-section"><div class="section-heading"><h2>New session</h2>
     <a href="/participant.html" target="participant-display" class="button secondary">${icon('monitor',16)} Participant display</a></div>
     <form id="take-form"><div class="cal-fields"><label>Session name<input id="take-name" maxlength="64" value="Take" required></label>
-    <label>Frames per camera<input id="take-count" type="number" min="1" max="300" step="1" required></label>
-    <label class="take-destination">Save to folder<input type="text" id="take-folder" spellcheck="false" autocomplete="off" aria-describedby="take-folder-hint" disabled></label></div>
+    <div class="capture-field"><div class="field-help-label"><label for="take-count">Frames per camera</label>${helpLink('help-capture-frames','How many frames should I record?')}</div><input id="take-count" type="number" min="1" max="300" step="1" required></div>
+    <div class="capture-field take-destination"><div class="field-help-label"><label for="take-folder">Save to folder</label>${helpLink('help-capture-folder','Where are my captures saved?')}</div><input type="text" id="take-folder" spellcheck="false" autocomplete="off" aria-describedby="take-folder-hint" disabled></div></div>
     <p id="take-folder-hint" class="rig-caption"></p>
     <fieldset id="take-cameras"><legend>Cameras to record</legend>
     <label>Capture from <select id="take-target"><option value="connected" selected>All connected phones</option>
@@ -29,9 +32,19 @@ centerWorkflow();
 const phaseLabels = {preparing:'Preparing cameras and synchronizing clocks', recording:'Recording the synchronized sequence',
   transferring:'Saving images to this computer', saved:'Session saved', partial:'Session saved with missing images', failed:'Capture could not finish'};
 let status, submitting = false, loading = false, inventory, previousList, selected = {}, submission = 0;
+let progressMarkup='';
 const allConnected = () => $('take-target').value === 'connected';
 try { selected = JSON.parse(localStorage.getItem('rig-selection-v1') || '{}') || {}; } catch {}
+function renderProgress() {
+  const view=participantView(status?.participant),steps=[['preparing','Preparing'],['capturing','Capturing'],['saving','Saving'],['done','Complete']];
+  const current=steps.findIndex(([phase])=>phase===view.phase),incomplete=view.phase==='interrupted';
+  const html=`<ol class="take-progress-steps" aria-label="Capture stages">${steps.map(([phase,label],index)=>`<li class="${index===current?'active':current>index?'complete':''}" ${index===current?'aria-current="step"':''}><span>${current>index?'✓':index+1}</span><strong>${label}</strong></li>`).join('')}</ol>
+    <div class="take-progress-summary"><p role="status">${incomplete?'Capture incomplete. Check the results below.':!view.phase?'Waiting for current capture status.':view.phase==='idle'?'Ready for a new session. Choose your cameras below.':view.phase==='saving'?esc(view.saving):view.phase==='done'?'All images saved to this computer. Open the session in Frame review.':view.phase==='capturing'&&view.timerLabel==='Waiting for cameras'?'Finishing recording. Waiting for the cameras to report completion.':view.phase==='capturing'?'Recording the synchronized sequence.':'Preparing cameras and synchronizing clocks.'}</p>
+    ${view.phase==='capturing'?`<div class="take-countdown"><strong>${view.timer}</strong><span>${view.timer==='—'?'Waiting for timing':view.timerLabel}</span></div>`:''}</div>`;
+  if(html!==progressMarkup){$('take-progress').innerHTML=html;progressMarkup=html;}
+}
 function render() {
+  renderProgress();
   const job = status?.job;
   const locked = submitting || !status || Boolean(status.busy);
   $('take-cameras').disabled = submitting || !!status?.busy || !inventory;
@@ -122,7 +135,7 @@ async function refresh() {
       ? 'Enter a folder path on the capture computer or leave blank for the default shown. Each take gets its own subfolder.'
       : 'Restart the web server to enable custom save folders.';
     if (!status) $('take-error').textContent = '';
-    status = next;
+    status = {...next,participant:next.participant||captureProgressState(next.job)};
   } catch (error) { status = null; $('take-error').textContent = 'Capture status unavailable. ' + error.message; }
   finally { loading = false; render(); }
 }
@@ -144,7 +157,8 @@ async function submit(url, value) {
     const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Rig-Request':'1'},body:JSON.stringify(value)});
     const job = await response.json();
     if (!response.ok) throw Error(job.error);
-    status = {...status, job, busy:'capture'};
+    status = {...status, job, busy:'capture',participant:captureProgressState(job)};
+    render();$('take-progress-heading').focus?.({preventScroll:true});$('take-progress-heading').scrollIntoView?.({block:'start',behavior:'smooth'});
   } catch (error) { $('take-error').textContent = error.message; }
   finally { submitting = false; render(); await refresh(); }
 }
@@ -158,4 +172,5 @@ $('take-form').onsubmit = event => {
 };
 $('take-retry').onclick = () => submit('/api/rig/capture-retry',{session:status.job.session});
 await refresh();
+setInterval(renderProgress,250);
 setInterval(refresh,1500);

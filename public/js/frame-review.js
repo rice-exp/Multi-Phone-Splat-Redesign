@@ -1,6 +1,7 @@
 import {icon,esc} from './icons.js';
 import {workflowNavigation,workspaceBrand,workspaceHeader} from './workflow.js';
 import {formatMs} from './frame-review-model.js';
+import {helpLink} from './help-link.js';
 
 const app=document.getElementById('app'),overlays=document.getElementById('overlay-root');
 const $=id=>document.getElementById(id);
@@ -23,7 +24,7 @@ app.innerHTML=`<a class="skip-link" href="#workspace">Skip to workspace</a><asid
   <section class="work-section" id="review-controls" hidden>${section(2,'Choose a frame','All camera views use the same sequence index. Left / right arrows step through frames.')}
     <div class="review-transport">${action(icon('back',17),'previous','secondary','id="review-previous" aria-label="Previous frame"')}${action(`${icon('play',17)} Play`,'play','primary','id="review-play"')}${action(icon('arrow',17),'next','secondary','id="review-next" aria-label="Next frame"')}
       <label class="review-position-label">Position<input id="review-position" type="number" min="1" step="1" value="1"></label><span id="review-position-total"></span>
-      <label class="review-speed-label">Review speed<select id="review-speed"><option value="1">1 frame / sec</option><option value="2" selected>2 frames / sec</option><option value="5">5 frames / sec</option></select></label>
+      <div class="review-speed-label"><div class="field-help-label"><label for="review-speed">Review speed</label>${helpLink('help-review-playback','How does review playback work?')}</div><select id="review-speed"><option value="1">1 frame / sec</option><option value="2" selected>2 frames / sec</option><option value="5">5 frames / sec</option></select></div>
       ${action('Next recorded issue','issue','secondary','id="review-next-issue"')}
     </div><label class="review-timeline-label" for="review-scrubber">Frame position</label><input id="review-scrubber" type="range" min="0" max="0" value="0" step="1"><div class="review-frame-heading"><strong id="review-frame-label"></strong><span id="review-frame-status" role="status"></span></div>
     <p class="rig-caption">Review playback waits for images and may be slower than the capture rate.</p>
@@ -104,6 +105,7 @@ async function loadSession(){
   pause();sessionRequest?.abort();frameRequest?.abort();closeDialog();
   const controller=sessionRequest=new AbortController(),id=$('review-session').value;
   if(!id)return;
+  $('review-grid').style.minHeight='';$('review-current-metrics').style.minHeight='';
   state.loading=true;state.session=null;state.frame=null;state.position=0;state.onlyIssues=false;$('review-only-issues').checked=false;
   $('review-summary').hidden=true;updateControls();errorMessage(null);$('review-session-info').textContent='Loading capture manifest…';
   try{
@@ -128,7 +130,12 @@ async function showFrame(position){
   frameRequest?.abort();const controller=frameRequest=new AbortController();
   state.position=Math.max(0,Math.min(state.session.frames.length-1,Math.trunc(position)||0));state.frame=null;
   const sequence=state.session.frames[state.position].index;
-  updateControls();$('review-grid').setAttribute('aria-busy','true');$('review-grid').innerHTML='<div class="rig-empty">Loading saved images…</div>';
+  // Keep the scroll range while replacing images, including on slow or failed
+  // requests. Never put old images under the new sequence label.
+  for(const id of ['review-grid','review-current-metrics']){
+    const element=$(id);element.style.minHeight=Math.ceil(element.getBoundingClientRect().height)+'px';
+  }
+  updateControls();$('review-grid').setAttribute('aria-busy','true');$('review-grid').innerHTML='<div class="rig-empty review-frame-placeholder">Loading saved images…</div>';
   $('review-current-metrics').replaceChildren();$('review-frame-status').textContent='Loading frame…';errorMessage(null);
   history.replaceState(null,'',`/frames?${new URLSearchParams({session:state.session.session,index:String(sequence)})}`);
   try {
@@ -141,14 +148,15 @@ async function showFrame(position){
     if(controller!==frameRequest)return;
     if(!decoded){pause();$('review-frame-status').textContent='Images are taking too long to load. Reload the session to retry.';}
     if(state.playing){if(state.position>=state.session.frames.length-1)pause();else timer=setTimeout(()=>showFrame(state.position+1),1000/Number($('review-speed').value));}
-  }catch(error){if(!controller.signal.aborted){pause();errorMessage(error);$('review-grid').innerHTML='<div class="rig-empty">This frame could not be loaded. Reload the session to retry.</div>';$('review-frame-status').textContent='Frame unavailable';}}
+  }catch(error){if(!controller.signal.aborted){pause();errorMessage(error);$('review-grid').innerHTML='<div class="rig-empty review-frame-placeholder">This frame could not be loaded. Reload the session to retry.</div>';$('review-frame-status').textContent='Frame unavailable';}}
   finally{if(controller===frameRequest)$('review-grid').setAttribute('aria-busy','false');}
 }
-function renderImages(){
+function renderImages({resetLayout=false}={}){
   const frame=state.frame;if(!frame)return;
+  if(resetLayout){$('review-grid').style.minHeight='';$('review-current-metrics').style.minHeight='';}
   const available=frame.files.filter(file=>file.state==='available').length;
   $('review-frame-status').textContent=`${available} of ${frame.files.length} image files available`;
-  $('review-current-metrics').innerHTML=`<span><b>Reported timing spread</b> ${formatMs(frame.spreadMs)}</span><span>${frame.timingSamples} of ${frame.files.length} timestamps</span>${state.session.phaseStaggerMs?`<span>Planned stagger: ${formatMs(state.session.phaseStaggerMs)} / phone</span>`:''}`;
+  $('review-current-metrics').innerHTML=`<span class="field-help-label"><b>Reported timing spread</b> ${formatMs(frame.spreadMs)} ${helpLink('help-review-timing','What is reported timing spread?')}</span><span>${frame.timingSamples} of ${frame.files.length} timestamps</span>${state.session.phaseStaggerMs?`<span>Planned stagger: ${formatMs(state.session.phaseStaggerMs)} / phone</span>`:''}`;
   const files=frame.files.filter(file=>state.visible.has(file.id)&&(!state.onlyIssues||file.state!=='available'));
   $('review-grid').innerHTML=files.map(file=>`<article class="camera-card review-card"><button class="review-image ${Math.abs(state.rotation)===90?'quarter-turn':''}" style="--review-rotation:${state.rotation}deg" data-review="enlarge" data-camera="${esc(file.id)}" aria-label="Enlarge ${esc(file.name)}, sequence ${frame.index}" ${file.url?'':'disabled'}>${file.url?`<img src="${esc(file.url)}" alt="${esc(file.name)} at sequence ${frame.index}" decoding="async">`:`<span>${icon('frames',28)}<strong>${esc(file.label)}</strong></span>`}</button><div class="review-card-body"><div class="review-card-heading"><strong>${esc(file.name)}</strong><span class="pill ${file.state==='available'?'neutral':'warning'}">${esc(file.label)}</span></div><div class="review-card-timing"><span>Group offset</span><b>${formatMs(file.offsetMs,true)}</b></div>${file.state!=='available'?`<p>${esc(file.next)}</p>`:''}<div class="review-card-footer"><span>Sequence ${frame.index}</span>${action('Details','details','text-button',`data-camera="${esc(file.id)}"`)}</div></div></article>`).join('')||'<div class="rig-empty">No camera images match these display filters.</div>';
   $('review-grid').querySelectorAll('img').forEach(image=>image.addEventListener('error',()=>{
@@ -187,9 +195,9 @@ $('review-session').addEventListener('change',loadSession);
 $('review-scrubber').addEventListener('input',event=>{pause();showFrame(Number(event.target.value));});
 $('review-position').addEventListener('change',event=>{pause();showFrame(Number(event.target.value)-1);});
 $('review-speed').addEventListener('change',()=>{if(state.playing){clearTimeout(timer);showFrame(state.position);}});
-$('review-only-issues').addEventListener('change',event=>{pause();state.onlyIssues=event.target.checked;renderImages();});
-$('review-rotation').addEventListener('change',event=>{pause();state.rotation=Number(event.target.value);renderImages();});
-$('review-camera-filter').addEventListener('change',event=>{const id=event.target.dataset.reviewCamera;if(id){pause();event.target.checked?state.visible.add(id):state.visible.delete(id);renderImages();}});
+$('review-only-issues').addEventListener('change',event=>{pause();state.onlyIssues=event.target.checked;renderImages({resetLayout:true});});
+$('review-rotation').addEventListener('change',event=>{pause();state.rotation=Number(event.target.value);renderImages({resetLayout:true});});
+$('review-camera-filter').addEventListener('change',event=>{const id=event.target.dataset.reviewCamera;if(id){pause();event.target.checked?state.visible.add(id):state.visible.delete(id);renderImages({resetLayout:true});}});
 document.addEventListener('keydown',event=>{
   if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.target.closest('input,select,textarea,button,a,[contenteditable]')||overlays.querySelector('dialog')||!state.session?.frames.length||state.loading)return;
   if(['ArrowLeft','ArrowRight',' '].includes(event.key)){event.preventDefault();actions[event.key==='ArrowLeft'?'previous':event.key==='ArrowRight'?'next':'play']();}

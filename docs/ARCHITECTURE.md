@@ -38,7 +38,7 @@ Capture and participant endpoints
 | `GET /api/participant/events` | SSE sends the current job phase immediately on connection and when it changes, with a fresh snapshot every two seconds. |
 | `GET /api/demo-status` | Returns 410; the preview interface has been removed. |
 
-Participant phases are idle, preparing, capturing, saving, done or interrupted. An incomplete report or transfer never triggers a successful completion cue. `participant-state.js` rejects simulated or stale state.
+Participant phases are idle, preparing, capturing, saving, done or interrupted. An incomplete report or transfer never triggers a successful completion cue. `participant-state.js` rejects simulated or stale state. The operator’s Capture progress and the participant display share Preparing → Capturing → Saving → Complete. Capture status includes the same participant snapshot as SSE. Recording snapshots include an estimated duration based on frame count and the configured interval, observed phone frame duration/exposure, or saved FPS. The browser counts down between fresh snapshots. Reaching zero shows “Waiting for cameras”; only the CLI report and verified transfer counts advance stages. Saving shows actual transferred/expected image counts.
 
 Color calibration uses real rig/device video or uploaded chart photos. Reference chart values are measurement targets, not generated input images. Local image-only presets marked as samples are excluded; leader presets already require a real rig source. Old simulated capture history and geometry profiles are never loaded by active modules.
 

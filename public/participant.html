@@ -16,8 +16,9 @@
     <p id="participant-instruction">Connecting to the capture session…</p>
     <div class="participant-steps" aria-label="Capture stages">
       <section data-participant-stage="preparing"><span class="participant-number">01</span><div><h2>Preparing</h2></div><span class="stage-mark">○</span></section>
-      <section data-participant-stage="capturing"><span class="participant-number">02</span><div><h2>Capturing</h2></div><strong id="participant-timer" class="participant-timer">—</strong></section>
-      <section data-participant-stage="done"><span class="participant-number">03</span><div><h2>Complete</h2></div><span class="stage-mark">✓</span></section>
+      <section data-participant-stage="capturing"><span class="participant-number">02</span><div><h2>Capturing</h2></div><div class="participant-clock"><strong id="participant-timer" class="participant-timer">—</strong><small id="participant-timer-label">Time left</small></div></section>
+      <section data-participant-stage="saving"><span class="participant-number">03</span><div><h2>Saving</h2><p id="participant-saving">Saving images to the computer</p></div><span class="stage-mark">○</span></section>
+      <section data-participant-stage="done"><span class="participant-number">04</span><div><h2>Complete</h2></div><span class="stage-mark">✓</span></section>
     </div>
     <div id="participant-alert" role="status" aria-live="polite"></div>
   </main>
