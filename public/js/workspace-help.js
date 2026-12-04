@@ -264,8 +264,9 @@ function helpContent() {
           </details>
           <details class="help-more">
             <summary>Capture or Check clocks asks for CameraScope desktop tools</summary>
-            <p>Install the desktop CameraScope tools on the laptop and configure their location, or ask the person who supplied your camera setup for help. The folder must contain <code>scripts/camerascope_cli.py</code>. The project’s <code>.camerascope</code> folder stores settings and may not contain those tools.</p>
-            <p>${external('https://github.com/rice-exp/Multi-Phone-Splat-Redesign/blob/calibration/docs/PREPARE-RIG.md#saved-configuration-and-clock-cli','CameraScope desktop tool setup')}</p>
+            <p>Capture and clock checks need a separate CameraScope desktop tools folder containing <code>scripts/camerascope_cli.py</code>, plus Python installed on the computer running this app. The Android app and the project's <code>.camerascope</code> settings folder do not contain the desktop tools. Ask the person who supplied CameraScope for the approved download or repository access.</p>
+            <p>From the redesign folder, run <code>npm run configure-capture -- "PATH-TO-CAMERASCOPE-FOLDER" "PATH-TO-PYTHON"</code>. This checks the CLI and saves their paths locally. This app does not load <code>.env</code> files. Restart the server, then return to Capture.</p>
+            <p>${external('https://github.com/rice-exp/Multi-Phone-Splat-Redesign/blob/main/docs/PREPARE-RIG.md#capture-desktop-tools','CameraScope desktop tool setup')}</p>
             <p>After setup, restart the app and refresh the browser. For “Method not allowed” or an old Capture page, restart the updated app first.</p>
           </details>
         </div>

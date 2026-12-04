@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Standalone CameraScope rig configuration and wireless live views",
-  "scripts": { "start": "node dev-server.mjs", "dev": "node dev-server.mjs", "test": "node --test", "import-config": "node scripts/import-config.mjs" },
+  "scripts": { "start": "node dev-server.mjs", "dev": "node dev-server.mjs", "test": "node --test", "import-config": "node scripts/import-config.mjs", "configure-capture": "node scripts/configure-capture.mjs" },
   "engines": { "node": ">=20" }
 }

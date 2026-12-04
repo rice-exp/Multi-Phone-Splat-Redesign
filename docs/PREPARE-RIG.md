@@ -49,6 +49,44 @@ that has already been created, back up `.camerascope/rig-config.json`, then add
 `--replace` to the command. Start the redesign afterward. This is a one-time
 file migration; no old HTTP server is contacted.
 
+## Capture desktop tools
+
+Prepare rig previews use CameraScope's phone app directly over the network. **Capture also needs the separate CameraScope desktop CLI and Python on the computer running this website.** The Android APK and this redesign repository do not include those tools.
+
+Get the desktop-tools folder from the lab or project maintainer who supplied the CameraScope setup. Confirm that it contains `scripts/camerascope_cli.py`; the folder containing `scripts` is the path you will configure. The redesign's `.camerascope` folder contains this app's private settings and generated gateway file. It is not the CameraScope desktop installation. The desktop tools may require access to a separate repository; request access from their maintainer if you do not have the folder.
+
+Install a Python version supported by the CameraScope desktop tools. On Windows, use the official [Python for Windows downloads](https://www.python.org/downloads/windows/). Follow the CLI maintainer's instructions if it lists specific Python packages or a specific version.
+
+From the redesign project folder, run the setup command once. Replace both example paths with the actual paths on this computer:
+
+```powershell
+npm run configure-capture -- "C:\path\to\CameraScope-main\CameraScope-main" "C:\path\to\python.exe"
+```
+
+The first path must be the folder that directly contains `scripts`; on a standard Windows Python installation, the second path ends in `python.exe`. The helper checks that the CLI file exists, Python starts, and the CLI's `capture-sequence --help` command loads. It then saves the two paths in `.camerascope/rig-config.json` on this computer only. It does not contact or command phones. Restart `npm start` and reopen **Capture** afterward.
+
+On macOS or Linux, use the same command with those computers' paths, for example:
+
+```sh
+npm run configure-capture -- "/path/to/CameraScope-main/CameraScope-main" "python3"
+```
+
+If you prefer environment variables, set them in the same terminal before starting the server. PowerShell:
+
+```powershell
+$env:CAMERASCOPE_ROOT = "C:\path\to\CameraScope-main\CameraScope-main"
+$env:CAMERASCOPE_PYTHON = "C:\path\to\python.exe"
+npm start
+```
+
+macOS/Linux:
+
+```sh
+CAMERASCOPE_ROOT="/path/to/CameraScope-main/CameraScope-main" CAMERASCOPE_PYTHON="python3" npm start
+```
+
+This app does not load `.env` files. Do not commit `.camerascope/rig-config.json`, phone IPs or personal installation paths to GitHub. The project includes the setup command and instructions; CameraScope desktop code and Python installers should stay separate unless their maintainers explicitly provide them for redistribution.
+
 ## Saved configuration and clock CLI
 
 Configuration persists in `.camerascope/rig-config.json`, excluded from Git.
@@ -64,20 +102,9 @@ defaults. A new rig starts with ISO 1600. Edit saved defaults in Connection setu
 Existing browser selection preferences take precedence over selected-by-default
 flags; new cameras use the saved flag.
 
-Clock checks need the **CameraScope Python CLI**, independently of the old
-webapp. Set `cameraScopeRoot` to the directory containing `scripts/camerascope_cli.py`
-and `pythonExecutable` to your Python installation in the local configuration.
-The supplied CloneCameraScope repository nests this directory at
-`CameraScope-main/CameraScope-main`. Alternatively use server environment settings:
-
-```powershell
-$env:CAMERASCOPE_ROOT = "C:\path\to\CloneCameraScope\CameraScope-main\CameraScope-main"
-$env:CAMERASCOPE_PYTHON = "python"
-npm start
-```
-
-Preview/status/settings commands use UDP directly and need neither Python nor
-ADB. Executable paths are configured locally, not through browser inputs.
+Clock checks use the same CameraScope desktop CLI configured above. Preview,
+status and settings commands use UDP directly and need neither Python nor ADB.
+Executable paths are configured locally, not through browser inputs.
 
 Optional server settings: `RIG_CONFIG_PATH` overrides the configuration file;
 `MEDIAMTX_EXECUTABLE` overrides the gateway runtime; `RIG_GATEWAY_AUTOSTART=0`
